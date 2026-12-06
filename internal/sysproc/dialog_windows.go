@@ -16,6 +16,7 @@ var (
 	procSetForegroundWindow = modUser32.NewProc("SetForegroundWindow")
 	procBringWindowToTop    = modUser32.NewProc("BringWindowToTop")
 	procGetSystemMetrics    = modUser32.NewProc("GetSystemMetrics")
+	procSendMessageW        = modUser32.NewProc("SendMessageW")
 
 	modComdlg32          = syscall.NewLazyDLL("comdlg32.dll")
 	procGetOpenFileNameW = modComdlg32.NewProc("GetOpenFileNameW")
@@ -95,7 +96,17 @@ func createTopmostOwner() uintptr {
 	return hwnd
 }
 
-func OpenDialog(mode string, en bool) (string, error) {
+// browseCallback setzt beim Ordner-Dialog den Startordner (BFFM_INITIALIZED → BFFM_SETSELECTIONW).
+// Einmal global angelegt: Windows-Callbacks lassen sich nicht wieder freigeben.
+var browseCallback = syscall.NewCallback(func(hwnd, msg, lParam, lpData uintptr) uintptr {
+	const bffmInitialized, bffmSetSelectionW = 1, 0x0400 + 103
+	if msg == bffmInitialized && lpData != 0 {
+		_, _, _ = procSendMessageW.Call(hwnd, bffmSetSelectionW, 1, lpData)
+	}
+	return 0
+})
+
+func OpenDialog(mode string, en bool, startDir string) (string, error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -117,6 +128,13 @@ func OpenDialog(mode string, en bool) (string, error) {
 			pszDisplayName: &dispBuf[0],
 			lpszTitle:      titlePtr,
 			ulFlags:        0x0001 | 0x0040,
+		}
+		if startDir != "" {
+			if p, err := syscall.UTF16PtrFromString(startDir); err == nil {
+				bi.lpfn = browseCallback
+				bi.lParam = uintptr(unsafe.Pointer(p))
+				defer runtime.KeepAlive(p)
+			}
 		}
 		pidl, _, _ := procSHBrowseForFolderW.Call(uintptr(unsafe.Pointer(&bi)))
 		if pidl == 0 {
@@ -148,6 +166,11 @@ func OpenDialog(mode string, en bool) (string, error) {
 	ofn.lpstrFile = &fileBuf[0]
 	ofn.nMaxFile = uint32(len(fileBuf))
 	ofn.lpstrTitle = titlePtr
+	if startDir != "" {
+		if p, err := syscall.UTF16PtrFromString(startDir); err == nil {
+			ofn.lpstrInitialDir = p
+		}
+	}
 	ofn.flags = 0x00080000 | 0x00001000 | 0x00000800 | 0x00000008
 
 	ret, _, _ := procGetOpenFileNameW.Call(uintptr(unsafe.Pointer(&ofn)))

@@ -107,7 +107,7 @@
                     <rect x="17" y="35" width="6.5" height="15" rx="2" fill="#10b981"/>
                     <rect x="40.5" y="35" width="6.5" height="15" rx="2" fill="#10b981"/>
                 </svg>
-                <h1>Usenet GoUp <span class="badge" id="appVersion">v1.38.0</span></h1>
+                <h1>Usenet GoUp <span class="badge" id="appVersion">v1.39.0</span></h1>
             </div>
             <div style="display:flex; align-items:center; gap:0.65rem;">
                 <select id="appLang" class="autosave" onchange="applyLanguage(this.value)" title="Sprache für Oberfläche, Log und Vorlage" style="width:auto; padding:0.42rem 0.65rem; font-size:0.82rem; border-radius:0.5rem; background:#0f172a; color:#f8fafc; border:1px solid #334155; cursor:pointer;">
@@ -164,6 +164,10 @@
                     <div class="checkbox-row" style="margin-top: 0.45rem; margin-bottom: 0;">
                         <input type="checkbox" id="randomizePoster" class="autosave" checked onchange="togglePosterMode()">
                         <label for="randomizePoster" style="margin:0; color: var(--text); font-size:0.8rem;">Zufälligen From-Header pro Upload generieren</label>
+                    </div>
+                    <div class="checkbox-row" style="margin-top: 0.45rem; margin-bottom: 0;">
+                        <input type="checkbox" id="verifyUpload" class="autosave" checked>
+                        <label for="verifyUpload" style="margin:0; color: var(--text); font-size:0.8rem;">Nach dem Upload prüfen, ob alle Teile angekommen sind</label>
                     </div>
                 </div>
                 <div style="display:flex; align-items:flex-end; justify-content: flex-end;">
@@ -965,6 +969,7 @@
                 newsgroup: ['Target Newsgroups (separated by , or ;)', 'Ziel-Newsgroups (getrennt per , oder ;)'],
                 poster: ['From / Poster Header', 'From / Poster Header'],
                 randomizePoster: ['Generate random From header per upload', 'Zufälligen From-Header pro Upload generieren'],
+                verifyUpload: ['Check after upload that all parts arrived', 'Nach dem Upload prüfen, ob alle Teile angekommen sind'],
                 onlineMetadata: ['Search cover & description online (TMDB, TVMaze, DuckDuckGo)', 'Cover & Beschreibung online suchen (TMDB, TVMaze, DuckDuckGo)'],
                 createTemplate: ['Create posting template (.txt)', 'Posting-Vorlage (.txt) erstellen'],
                 existingPassword: ['Existing archive password (optional)', 'Vorhandenes Archiv-Passwort (optional)'],
@@ -1084,6 +1089,7 @@
                 newsgroup: document.getElementById('newsgroup').value.trim(),
                 poster: document.getElementById('poster').value.trim(),
                 randomizePoster: document.getElementById('randomizePoster').checked,
+                skipVerify: !document.getElementById('verifyUpload').checked,
                 maxRetries: 3,
                 nzbOutDir: document.getElementById('nzbOutDir').value.trim(),
                 uploadMode: currentUploadMode(),
@@ -1354,6 +1360,7 @@
                 if (cfg.newsgroup) document.getElementById('newsgroup').value = cfg.newsgroup;
                 if (cfg.poster) document.getElementById('poster').value = cfg.poster;
                 document.getElementById('randomizePoster').checked = cfg.randomizePoster !== false;
+                document.getElementById('verifyUpload').checked = cfg.skipVerify !== true;
 
                 if (cfg.nzbOutDir !== undefined) document.getElementById('nzbOutDir').value = cfg.nzbOutDir;
                 setValIfExists('uploadMode', cfg.uploadMode === 'direct' ? 'direct' : 'pack');

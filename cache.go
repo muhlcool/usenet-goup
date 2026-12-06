@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"usenet-goup/internal/nntp"
 	"usenet-goup/internal/sysproc"
 )
 
@@ -23,6 +24,23 @@ type DryRunCache struct {
 	JobDir            string
 	Files             []cachedFileMeta
 	EffectivePassword string
+	resume            *nntp.UploadResume // Stand eines abgebrochenen Uploads dieses Pakets
+}
+
+// Resume liefert den Stand des letzten abgebrochenen Uploads (oder einen leeren zum Füllen).
+func (c *DryRunCache) Resume() *nntp.UploadResume {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.resume == nil {
+		return &nntp.UploadResume{}
+	}
+	return c.resume
+}
+
+func (c *DryRunCache) SetResume(r *nntp.UploadResume) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.resume = r
 }
 
 // resetLocked leert den Cache (Aufrufer hält mu); deleteDir löscht auch den Paketordner.
@@ -34,6 +52,7 @@ func (c *DryRunCache) resetLocked(deleteDir bool) {
 	c.JobDir = ""
 	c.Files = nil
 	c.EffectivePassword = ""
+	c.resume = nil
 }
 
 func (c *DryRunCache) Clear(deleteDir bool) {

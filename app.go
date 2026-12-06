@@ -38,7 +38,7 @@ type app struct {
 	readConfigPath string // kann auf eine alte config.json neben der Programmdatei zeigen (Migration)
 
 	// Austauschbar für Tests.
-	upload    func(ctx context.Context, cfg nntp.ServerConfig, files []string, names []string, obfuscate bool, headerLen int, logFn func(string), progressFn func(sysproc.ProgressStats), heartbeatFn func()) (*nntp.UploadResult, error)
+	upload    func(ctx context.Context, cfg nntp.ServerConfig, files []string, names []string, obfuscate bool, headerLen int, logFn func(string), progressFn func(sysproc.ProgressStats), heartbeatFn func(), resume *nntp.UploadResume) (*nntp.UploadResult, error)
 	fetchMeta func(client *http.Client, releaseName, nfoContent, tmdbKey, lang string, logFn func(string)) media.MediaMeta
 	verify    func(ctx context.Context, cfg nntp.ServerConfig, ids []string, recheckAfter time.Duration, logFn func(string)) (nntp.VerifyResult, error)
 	exit      func(code int)
@@ -54,7 +54,7 @@ func newApp(appDir, legacyDir string) *app {
 		dryCache:   &DryRunCache{},
 		jobs:       &jobControl{},
 		configPath: filepath.Join(appDir, "config.json"),
-		upload:     nntp.UploadFilesNamed,
+		upload:     nntp.UploadFilesResumable,
 		fetchMeta:  media.FetchReleaseMediaMeta,
 		verify:     nntp.VerifyArticles,
 		exit:       os.Exit,
@@ -361,13 +361,42 @@ func (a *app) handleBrowse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mode := q.Mode
-	selected, err := sysproc.OpenDialog(mode, q.Lang == "en")
+	start := sysproc.StartDir(a.lastFolder(), a.appDir)
+	selected, err := sysproc.OpenDialog(mode, q.Lang == "en", start)
 	if err != nil {
 		a.crashLog.AppendEvent("DIALOG-ERROR", "mode="+mode+" err="+err.Error())
 		sendJSON(w, http.StatusOK, map[string]string{"error": err.Error(), "errorEn": toEN(err.Error())})
 		return
 	}
+	if selected != "" {
+		dir := selected
+		if mode != "folder" && mode != "nzbdir" {
+			dir = filepath.Dir(selected) // bei Dateien: deren Ordner merken
+		}
+		a.rememberFolder(dir)
+	}
 	sendJSON(w, http.StatusOK, map[string]string{"path": selected})
+}
+
+// lastFolderFile: zuletzt im Dateidialog benutzter Ordner. Eigene kleine Datei neben der
+// config.json, damit das Speichern der Einstellungen sie nicht überschreibt.
+func (a *app) lastFolderFile() string {
+	return filepath.Join(filepath.Dir(a.configPath), "last-folder.txt")
+}
+
+func (a *app) lastFolder() string {
+	b, err := os.ReadFile(a.lastFolderFile())
+	if err != nil || len(b) > 32*1024 {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+func (a *app) rememberFolder(dir string) {
+	if dir == "" || strings.ContainsAny(dir, "\r\n") {
+		return
+	}
+	_ = os.WriteFile(a.lastFolderFile(), []byte(dir), 0o600)
 }
 
 func (a *app) handleTestConnection(w http.ResponseWriter, r *http.Request) {

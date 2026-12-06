@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-func OpenDialog(mode string, en bool) (string, error) {
+func OpenDialog(mode string, en bool, startDir string) (string, error) {
 	isFolder := mode == "folder" || mode == "nzbdir"
 	title := dialogTitle(mode, en)
 	switch runtime.GOOS {
@@ -22,7 +22,13 @@ func OpenDialog(mode string, en bool) (string, error) {
 		} else if isFolder {
 			choose = "choose folder"
 		}
-		script := "tell application \"System Events\" to activate\nPOSIX path of (" + choose + " with prompt \"" + title + "\")"
+		where := ""
+		if startDir != "" {
+			// Pfad für AppleScript maskieren: \ und " dürfen den String nicht beenden.
+			esc := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(startDir)
+			where = ` default location (POSIX file "` + esc + `")`
+		}
+		script := "tell application \"System Events\" to activate\nPOSIX path of (" + choose + " with prompt \"" + title + "\"" + where + ")"
 		out, err := exec.Command("osascript", "-e", script).CombinedOutput()
 		if err != nil {
 			if strings.Contains(string(out), "-128") {
@@ -34,6 +40,9 @@ func OpenDialog(mode string, en bool) (string, error) {
 	default:
 		if _, err := exec.LookPath("zenity"); err == nil {
 			args := []string{"--file-selection", "--modal", "--title=" + title}
+			if startDir != "" {
+				args = append(args, "--filename="+strings.TrimSuffix(startDir, "/")+"/")
+			}
 			if mode == "nfo" {
 				args = append(args, "--file-filter=*.nfo *.NFO")
 			} else if isFolder {
@@ -49,9 +58,13 @@ func OpenDialog(mode string, en bool) (string, error) {
 			return NormalizePath(strings.TrimSpace(string(out))), nil
 		}
 		if _, err := exec.LookPath("kdialog"); err == nil {
-			args := []string{"--title", title, "--getopenfilename", "."}
+			dir := startDir
+			if dir == "" {
+				dir = "."
+			}
+			args := []string{"--title", title, "--getopenfilename", dir}
 			if isFolder {
-				args = []string{"--title", title, "--getexistingdirectory", "."}
+				args = []string{"--title", title, "--getexistingdirectory", dir}
 			}
 			out, err := exec.Command("kdialog", args...).Output()
 			if isCancelExit(err) {

@@ -96,3 +96,29 @@ func TestReadSmallFileLimits(t *testing.T) {
 		t.Fatal("/dev/zero blockiert")
 	}
 }
+
+// Startordner des Dateidialogs: vom zuletzt benutzten Ordner so weit nach oben, bis einer existiert.
+func TestStartDirWalksUp(t *testing.T) {
+	base := t.TempDir()
+	app := filepath.Join(base, "app")
+	upl := filepath.Join(base, "Uploads")
+	if err := os.MkdirAll(filepath.Join(upl, "Filme"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ last, want string }{
+		{filepath.Join(upl, "Filme"), filepath.Join(upl, "Filme")},              // vorhanden
+		{filepath.Join(upl, "Filme", "Film.2024"), filepath.Join(upl, "Filme")}, // eine Ebene hoch
+		{filepath.Join(upl, "weg", "auch-weg"), upl},                            // mehrere Ebenen hoch
+		{"", app}, // noch nichts gemerkt
+	} {
+		if got := StartDir(c.last, app); got != c.want {
+			t.Errorf("StartDir(%q) = %q, want %q", c.last, got, c.want)
+		}
+	}
+	// Eine Datei statt Ordner: deren Ordner.
+	f := filepath.Join(upl, "Filme", "film.mkv")
+	_ = os.WriteFile(f, nil, 0o600)
+	if got := StartDir(f, app); got != filepath.Join(upl, "Filme") {
+		t.Errorf("Datei: got %q", got)
+	}
+}

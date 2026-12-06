@@ -93,12 +93,12 @@ func TestUILayoutV137(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := string(raw)
-	for _, id := range []string{`id="par2Row"`, `id="posterField"`, "verifyMissing"} {
+	for _, id := range []string{`id="par2Row"`, `id="verifyUpload"`, `id="posterField"`, "verifyMissing"} {
 		if !strings.Contains(html, id) {
 			t.Fatalf("%s fehlt in web/index.html", id)
 		}
 	}
-	for _, id := range []string{"crashLogInfo", "uiPerfInfo", "directPwdNote", "<AppDir>", `id="maxMBs"`, `id="verifyUpload"`} {
+	for _, id := range []string{"crashLogInfo", "uiPerfInfo", "directPwdNote", "<AppDir>", `id="maxMBs"`} {
 		if strings.Contains(html, id) {
 			t.Fatalf("%q sollte nicht mehr in der Oberfläche stehen", id)
 		}

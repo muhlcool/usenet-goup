@@ -3,7 +3,7 @@
 # Bricht beim ersten Fehler ab und meldet klar, ob alles geklappt hat.
 $ErrorActionPreference = "Stop"
 
-$Version = "v1.38.0"
+$Version = "v1.39.0"
 $LdFlags = "-s -w -X main.version=$Version"
 $OutDir  = Join-Path $PSScriptRoot "dist"
 

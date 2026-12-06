@@ -43,7 +43,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	_ = os.MkdirAll(a.appDir, 0o700)
 	a.exit = func(int) {}
 	env := &testEnv{t: t, a: a, dir: dir}
-	a.upload = func(ctx context.Context, cfg nntp.ServerConfig, files []string, names []string, obf bool, hl int, logFn func(string), pf func(sysproc.ProgressStats), hb func()) (*nntp.UploadResult, error) {
+	a.upload = func(ctx context.Context, cfg nntp.ServerConfig, files []string, names []string, obf bool, hl int, logFn func(string), pf func(sysproc.ProgressStats), hb func(), _ *nntp.UploadResume) (*nntp.UploadResult, error) {
 		env.uploads.Add(1)
 		res := &nntp.UploadResult{Groups: []string{"alt.test"}, UsedHeader: "hdr", PostTimestamp: 1}
 		for i, f := range files {
@@ -123,7 +123,7 @@ func TestDryRunThenUploadReusesPackage(t *testing.T) {
 func TestUploadFailureKeepsPackageForRetry(t *testing.T) {
 	e := newTestEnv(t)
 	okUpload := e.a.upload
-	e.a.upload = func(ctx context.Context, cfg nntp.ServerConfig, files []string, names []string, obf bool, hl int, l func(string), p func(sysproc.ProgressStats), h func()) (*nntp.UploadResult, error) {
+	e.a.upload = func(ctx context.Context, cfg nntp.ServerConfig, files []string, names []string, obf bool, hl int, l func(string), p func(sysproc.ProgressStats), h func(), _ *nntp.UploadResume) (*nntp.UploadResult, error) {
 		return nil, errors.New("Server weg")
 	}
 	if rec, _ := e.post("/api/run", e.runReq(false, "news.example")); rec.Code != 500 {
@@ -141,7 +141,7 @@ func TestUploadFailureKeepsPackageForRetry(t *testing.T) {
 func TestSecondJobGets409AndCancelWorks(t *testing.T) {
 	e := newTestEnv(t)
 	started := make(chan struct{})
-	e.a.upload = func(ctx context.Context, cfg nntp.ServerConfig, files []string, names []string, obf bool, hl int, l func(string), p func(sysproc.ProgressStats), h func()) (*nntp.UploadResult, error) {
+	e.a.upload = func(ctx context.Context, cfg nntp.ServerConfig, files []string, names []string, obf bool, hl int, l func(string), p func(sysproc.ProgressStats), h func(), _ *nntp.UploadResume) (*nntp.UploadResult, error) {
 		close(started)
 		<-ctx.Done()
 		return nil, ctx.Err()
@@ -468,16 +468,19 @@ func TestVerifyMissingKeepsPackageAndWarns(t *testing.T) {
 	}
 }
 
-// Die Prüfung läuft immer; Fehler der Prüfung selbst brechen den Job nicht ab.
-func TestVerifyAlwaysRunsAndErrorTolerated(t *testing.T) {
+// Die Prüfung läuft standardmäßig, lässt sich abschalten; Fehler der Prüfung brechen den Job nicht ab.
+func TestVerifySwitchAndErrorTolerated(t *testing.T) {
 	e := newTestEnv(t)
+	if rec, out := e.post("/api/run", e.runReq(false, "news.example")); rec.Code != 200 || e.verified.Load() != 1 {
+		t.Fatalf("Prüfung muss standardmäßig laufen: %d %v", rec.Code, out)
+	}
 	req := e.runReq(false, "news.example")
-	req["server"].(map[string]any)["skipVerify"] = true // alter Schlüssel wird ignoriert
+	req["server"].(map[string]any)["skipVerify"] = true // z. B. Upload-Blockaccount
 	if rec, out := e.post("/api/run", req); rec.Code != 200 {
 		t.Fatalf("got %d %v", rec.Code, out)
 	}
-	if e.verified.Load() == 0 {
-		t.Fatal("Prüfung muss immer laufen")
+	if e.verified.Load() != 1 {
+		t.Fatal("Prüfung lief trotz skipVerify")
 	}
 	e.a.verify = func(ctx context.Context, cfg nntp.ServerConfig, ids []string, recheck time.Duration, l func(string)) (nntp.VerifyResult, error) {
 		return nntp.VerifyResult{}, errors.New("STAT nicht erlaubt")
@@ -516,5 +519,56 @@ func TestCleanupOnStartRemovesLeftovers(t *testing.T) {
 	}
 	if _, err := os.Stat(keep); err != nil {
 		t.Fatal("fremder Ordner darf nicht gelöscht werden")
+	}
+}
+
+// Der zuletzt gewählte Ordner wird in einer eigenen Datei gemerkt; Speichern der Einstellungen
+// darf ihn nicht löschen, Zeilenumbrüche werden nicht übernommen.
+func TestRememberLastFolder(t *testing.T) {
+	e := newTestEnv(t)
+	dir := filepath.Join(e.dir, "Uploads")
+	e.a.rememberFolder(dir)
+	if rec, _ := e.post("/api/config", map[string]any{"host": "news.example"}); rec.Code != 200 {
+		t.Fatalf("config speichern: %d", rec.Code)
+	}
+	if got := e.a.lastFolder(); got != dir {
+		t.Fatalf("lastFolder = %q, want %q", got, dir)
+	}
+	e.a.rememberFolder("x\ny")
+	if got := e.a.lastFolder(); got != dir {
+		t.Fatalf("Pfad mit Zeilenumbruch übernommen: %q", got)
+	}
+}
+
+// Nach einem Upload-Fehler bekommt der nächste Start denselben Upload-Stand (Fortsetzen);
+// nach einem erfolgreichen Upload beginnt der nächste Job frisch.
+func TestUploadResumeKeptAfterFailure(t *testing.T) {
+	e := newTestEnv(t)
+	okUpload := e.a.upload
+	var seen []*nntp.UploadResume
+	fail := true
+	e.a.upload = func(ctx context.Context, cfg nntp.ServerConfig, files []string, names []string, obf bool, hl int, l func(string), p func(sysproc.ProgressStats), h func(), r *nntp.UploadResume) (*nntp.UploadResult, error) {
+		seen = append(seen, r)
+		if fail {
+			return nil, errors.New("Netz weg")
+		}
+		return okUpload(ctx, cfg, files, names, obf, hl, l, p, h, r)
+	}
+	req := e.runReq(false, "news.example")
+	if rec, _ := e.post("/api/run", req); rec.Code != 500 {
+		t.Fatalf("erwartet Fehler, got %d", rec.Code)
+	}
+	fail = false
+	if rec, out := e.post("/api/run", req); rec.Code != 200 {
+		t.Fatalf("zweiter Versuch: %d %v", rec.Code, out)
+	}
+	if rec, _ := e.post("/api/run", req); rec.Code != 200 {
+		t.Fatal("dritter Job fehlgeschlagen")
+	}
+	if len(seen) != 3 || seen[0] == nil || seen[1] != seen[0] {
+		t.Fatal("der zweite Versuch muss den Stand des ersten fortsetzen")
+	}
+	if seen[2] == seen[0] {
+		t.Fatal("nach Erfolg darf kein alter Stand weiterleben")
 	}
 }

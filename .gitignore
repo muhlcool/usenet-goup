@@ -9,6 +9,7 @@ dist/
 config.json
 secret.key
 crash-freeze.log
+last-folder.txt
 templates/
 
 # OS / IDE files

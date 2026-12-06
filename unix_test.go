@@ -199,7 +199,7 @@ func TestDirectPar2RealRenameRestoresNames(t *testing.T) {
 	got := captureUploads(e)
 	var download string
 	inner := e.a.upload
-	e.a.upload = func(ctx context.Context, cfg nntp.ServerConfig, files []string, names []string, obf bool, hl int, l func(string), p func(sysproc.ProgressStats), h func()) (*nntp.UploadResult, error) {
+	e.a.upload = func(ctx context.Context, cfg nntp.ServerConfig, files []string, names []string, obf bool, hl int, l func(string), p func(sysproc.ProgressStats), h func(), _ *nntp.UploadResume) (*nntp.UploadResult, error) {
 		download = t.TempDir()
 		for i, f := range files {
 			n := filepath.Base(f)
@@ -214,7 +214,7 @@ func TestDirectPar2RealRenameRestoresNames(t *testing.T) {
 				return nil, err
 			}
 		}
-		return inner(ctx, cfg, files, names, obf, hl, l, p, h)
+		return inner(ctx, cfg, files, names, obf, hl, l, p, h, nil)
 	}
 
 	req := directReq(e, dir, false)

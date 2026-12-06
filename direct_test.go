@@ -25,7 +25,7 @@ type capturedUpload struct {
 // captureUploads ersetzt den Upload und merkt sich Dateien und Upload-Namen.
 func captureUploads(e *testEnv) *[]capturedUpload {
 	var got []capturedUpload
-	e.a.upload = func(ctx context.Context, cfg nntp.ServerConfig, files []string, names []string, obf bool, hl int, l func(string), p func(sysproc.ProgressStats), h func()) (*nntp.UploadResult, error) {
+	e.a.upload = func(ctx context.Context, cfg nntp.ServerConfig, files []string, names []string, obf bool, hl int, l func(string), p func(sysproc.ProgressStats), h func(), _ *nntp.UploadResume) (*nntp.UploadResult, error) {
 		e.uploads.Add(1)
 		got = append(got, capturedUpload{files: append([]string(nil), files...), names: append([]string(nil), names...), obf: obf})
 		res := &nntp.UploadResult{Groups: []string{"alt.test"}, UsedHeader: "hdr", PostTimestamp: 1}
@@ -162,7 +162,7 @@ func TestDirectSourceSurvivesFailureAndCacheClear(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "a.epub"), "a")
 	writeFile(t, filepath.Join(dir, "b.pdf"), "b")
 	before := snapshotDir(t, dir)
-	e.a.upload = func(ctx context.Context, cfg nntp.ServerConfig, files []string, names []string, obf bool, hl int, l func(string), p func(sysproc.ProgressStats), h func()) (*nntp.UploadResult, error) {
+	e.a.upload = func(ctx context.Context, cfg nntp.ServerConfig, files []string, names []string, obf bool, hl int, l func(string), p func(sysproc.ProgressStats), h func(), _ *nntp.UploadResume) (*nntp.UploadResult, error) {
 		return nil, os.ErrDeadlineExceeded
 	}
 	if rec, _ := e.post("/api/run", directReq(e, dir, true)); rec.Code != 500 {

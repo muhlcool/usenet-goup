@@ -1,15 +1,17 @@
-# Usenet GoUp (v1.38.0)
+# Usenet GoUp (v1.39.0)
 
 High-Speed Cross-Platform Usenet Uploader in Go (Windows, Linux, macOS).
 
-<img width="2025" height="2409" alt="Usenet GoUp v1.38.0" src="docs/screenshot.png" />
+<img width="800" alt="Usenet GoUp v1.39.0" src="docs/screenshot.png" />
 
-## Features (v1.38.0)
+## Features (v1.39.0)
 - **Two Modes: "Pack and upload" or "Upload only (1:1)":** Upload only sends a single file (any extension) or all files directly inside a folder unchanged, without packing or splitting and without copying them. System files (`Thumbs.db`, `desktop.ini`, `.DS_Store`) and symbolic links are skipped; folders with subfolders are rejected with a clear message because an NZB has no folder structure.
 - **PAR2:** Always created when packing. In upload-only mode a "Create PAR2 recovery files" switch makes it optional; PAR2 is then written to the work folder, never into your source folder. With PAR2, filenames can be obfuscated (originals stay untouched on disk, PAR2 restores the names on download); without PAR2 only the subject headers are obfuscated.
 - **Existing Archive Password (Upload only):** If you already packed and encrypted your archive yourself, enter its password in upload-only mode. It is written into the NZB (`<meta type="password">`, used by SABnzbd / NZBGet to unpack automatically) and into the posting template. It is never saved.
 - **Posting Template Optional:** "Create posting template (.txt)" can be switched off. Then only the NZB is written, and MediaInfo and online metadata are skipped as well.
-- **Upload Check:** After the upload GoUp asks the server (`STAT`) whether every article arrived and checks missing ones again after 30 seconds. If parts are still missing, the packed files are kept so the upload can be repeated without packing again.
+- **Robust Upload with Resume:** Connection problems are retried automatically with growing pauses (up to about 8 minutes). If an upload still fails, starting it again only sends the missing parts.
+- **Upload Check:** After the upload GoUp asks the server (`STAT`) whether every article arrived and checks missing ones again after 30 seconds. If parts are still missing, the packed files are kept so the upload can be repeated without packing again. Can be switched off in section 1 (e.g. for upload block accounts).
+- **Remembers the Last Folder:** File and folder dialogs open where you picked something last time. If that folder no longer exists, GoUp goes up one level at a time until it finds an existing one, otherwise the program folder.
 - **Clean Interface:** Source first, then mode; options that do not apply to the chosen mode are hidden instead of greyed out.
 - **Templates for Media, Games & Misc:** Dedicated posting templates for `movies_series` (with cover, MediaInfo, metadata) as well as streamlined templates for `games` (PC / Console) and `misc` (E-Book, Software, Audio).
 - **Clean BB-Code Spoiler Formatting:** `NFO:` and `MediaInfo:` sections are wrapped in `[SPOILER][NFO]...[/NFO][/SPOILER]` blocks and automatically omitted (including their headings) when empty.
@@ -54,12 +56,12 @@ Toolchain: builds require Go 1.27.4 or newer (`toolchain` in `go.mod`, includes 
 
 ## Build (Windows - Windowless Including App Icon)
 ```powershell
-go build -trimpath -ldflags="-s -w -H=windowsgui -X main.version=v1.38.0" -o usenet-goup.exe .
+go build -trimpath -ldflags="-s -w -H=windowsgui -X main.version=v1.39.0" -o usenet-goup.exe .
 ```
 
 ## Build (Linux / macOS)
 ```bash
-go build -trimpath -ldflags="-s -w -X main.version=v1.38.0" -o usenet-goup .
+go build -trimpath -ldflags="-s -w -X main.version=v1.39.0" -o usenet-goup .
 ```
 
 ## Downloads
@@ -107,3 +109,6 @@ If the AppImage does not start because FUSE is missing, run it with `--appimage-
   1. the configured NNTP server (upload),
   2. only if you switch on "Search cover & description online" (off by default): metadata lookups (TMDB, TVMaze, DuckDuckGo) for cover URL, description and IMDb ID, `movies_series` template only (no image upload).
 - Local settings and keys (`config.json`, `secret.key`) as well as logs (`crash-freeze.log`) are created locally at runtime in the application or user directory and are not part of this source archive.
+
+## Security
+Please report vulnerabilities privately, see [SECURITY.md](SECURITY.md).

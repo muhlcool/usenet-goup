@@ -111,6 +111,11 @@ var enFormats = [][2]string{
 	{"interner Fehler: Segment %d von %s fehlt", "internal error: segment %d of %s missing"},
 	{"POST nicht erlaubt (%d): %s", "POST not allowed (%d): %s"},
 	{"Serverantwort zu lang", "server reply too long"},
+	{"Setze abgebrochenen Upload fort: %d Segmente sind schon auf dem Server, %d fehlen noch.", "Resuming interrupted upload: %d segments are already on the server, %d still missing."},
+	{"%d Segmente konnten nicht hochgeladen werden, letzter Fehler: %w", "%d segments could not be uploaded, last error: %w"},
+	{"Upload stockt (%s). Neuer Versuch %d/%d in %s ...", "Upload stalled (%s). Retry %d/%d in %s ..."},
+	{"keine Verbindung", "no connection"},
+	{"Hinweis: %d Segmente sind schon hochgeladen. Ein erneuter Start macht dort weiter (ohne Neupacken).", "Note: %d segments are already uploaded. Starting again continues from there (without repacking)."},
 	{"Artikel bereits vorhanden (Duplikat)", "article already exists (duplicate)"},
 	{"Alle %d angeforderten Verbindungen erfolgreich akzeptiert.", "All %d requested connections accepted."},
 	{"Provider erlaubt maximal %d von %d angeforderten Verbindungen (%s).", "Provider allows at most %d of %d requested connections (%s)."},
@@ -121,6 +126,7 @@ var enFormats = [][2]string{
 
 	// Prüfung nach dem Upload
 	{"Prüfe, ob alle %d Teile auf dem Server angekommen sind ...", "Checking that all %d parts arrived on the server ..."},
+	{"Prüfung nach dem Upload ist abgeschaltet.", "Check after upload is switched off."},
 	{"Prüfung OK: alle %d Teile sind auf dem Server.", "Check OK: all %d parts are on the server."},
 	{"Prüfung: %d von %d Teilen noch nicht auf dem Server, erneute Prüfung in %s ...", "Check: %d of %d parts not on the server yet, checking again in %s ..."},
 	{"Prüfung: Verbindung fehlgeschlagen: %w", "Check: connection failed: %w"},

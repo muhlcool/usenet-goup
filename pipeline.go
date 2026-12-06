@@ -59,7 +59,11 @@ var verifyRecheck = 30 * time.Second
 
 // verifyUpload prüft per STAT, ob alle Teile auf dem Server liegen. Liefert die Zahl fehlender
 // Teile. Läuft immer; ein Fehler der Prüfung selbst bricht den Job nicht ab (die NZB existiert bereits).
-func (a *app) verifyUpload(ctx context.Context, req PipelineRequest, res *nntp.UploadResult) int {
+func (a *app) verifyUpload(ctx context.Context, req PipelineRequest, res *nntp.UploadResult) []string {
+	if req.Server.SkipVerify {
+		a.broker.Log("Prüfung nach dem Upload ist abgeschaltet.")
+		return nil
+	}
 	a.crashLog.SetState("phase3:verify")
 	ids := nntp.MessageIDs(res.NZBFiles)
 	a.broker.Log(fmt.Sprintf("Prüfe, ob alle %d Teile auf dem Server angekommen sind ...", len(ids)))
@@ -67,13 +71,13 @@ func (a *app) verifyUpload(ctx context.Context, req PipelineRequest, res *nntp.U
 	switch {
 	case err != nil:
 		a.broker.Log(fmt.Sprintf("Hinweis: Prüfung nach dem Upload nicht möglich (%v). Die NZB wurde trotzdem gespeichert.", err))
-		return 0
+		return nil
 	case len(v.Missing) > 0:
 		a.broker.Log(fmt.Sprintf("WARNUNG: %d von %d Teilen fehlen auf dem Server. Die NZB ist so unvollständig, bitte den Upload wiederholen (das Paket bleibt erhalten).", len(v.Missing), v.Checked))
-		return len(v.Missing)
+		return v.Missing
 	default:
 		a.broker.Log(fmt.Sprintf("Prüfung OK: alle %d Teile sind auf dem Server.", v.Checked))
-		return 0
+		return nil
 	}
 }
 
@@ -224,11 +228,18 @@ func (a *app) runJob(ctx context.Context, req PipelineRequest) (map[string]any, 
 	} else if pkg.direct && req.Obfuscate {
 		a.broker.Log("Hinweis: Ohne eigene PAR2 werden nur die Subject-Header verschleiert, die Dateinamen bleiben original.")
 	}
-	uploadRes, err := a.upload(ctx, req.Server, pkg.files, uploadNames, req.Obfuscate, req.ObfuscationLength, a.broker.Log, a.broker.Progress, a.crashLog.Heartbeat)
+	// Stand eines vorher abgebrochenen Uploads desselben Pakets: nur Fehlendes wird gesendet.
+	resume := a.dryCache.Resume()
+	uploadRes, err := a.upload(ctx, req.Server, pkg.files, uploadNames, req.Obfuscate, req.ObfuscationLength, a.broker.Log, a.broker.Progress, a.crashLog.Heartbeat, resume)
 	if err != nil {
-		// Fertiges Paket behalten: ein erneuter Klick lädt ohne Neupacken hoch.
+		// Fertiges Paket und Upload-Stand behalten: ein erneuter Klick macht dort weiter.
 		a.dryCache.Store(fp, pkg.jobDir, pkg.files, pkg.password)
-		a.broker.Log("Hinweis: Das fertige Paket bleibt erhalten, ein erneuter Start lädt ohne Neupacken hoch.")
+		a.dryCache.SetResume(resume)
+		if n := resume.Done(); n > 0 {
+			a.broker.Log(fmt.Sprintf("Hinweis: %d Segmente sind schon hochgeladen. Ein erneuter Start macht dort weiter (ohne Neupacken).", n))
+		} else {
+			a.broker.Log("Hinweis: Das fertige Paket bleibt erhalten, ein erneuter Start lädt ohne Neupacken hoch.")
+		}
 		return nil, newJobError(http.StatusInternalServerError, "UPLOAD", err)
 	}
 
@@ -240,10 +251,13 @@ func (a *app) runJob(ctx context.Context, req PipelineRequest) (map[string]any, 
 	}
 	displayNzb := sysproc.DisplayPath(nzbFullPath)
 
-	missing := a.verifyUpload(ctx, req, uploadRes)
+	missingIDs := a.verifyUpload(ctx, req, uploadRes)
+	missing := len(missingIDs)
 	if missing > 0 {
-		// Paket behalten: ein erneuter Start lädt ohne Neupacken noch einmal hoch.
+		// Paket und Stand behalten: ein erneuter Start lädt nur die fehlenden Teile neu hoch.
 		a.dryCache.Store(fp, pkg.jobDir, pkg.files, pkg.password)
+		resume.Forget(missingIDs)
+		a.dryCache.SetResume(resume)
 	} else {
 		a.dryCache.Clear(true)
 		pkg.removeJobDir()

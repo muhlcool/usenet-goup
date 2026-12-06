@@ -34,6 +34,8 @@ type fakeServer struct {
 	unknown  atomic.Int64   // unerwartete Befehle (z. B. eingeschleust über Dateinamen)
 	hidden   map[string]int // STAT meldet diese IDs so oft als fehlend (430), danach vorhanden
 	stats    atomic.Int64   // Anzahl STAT-Befehle
+	outage   atomic.Int64   // so viele POSTs noch mit Verbindungsabbruch beantworten (Netz weg)
+	maxStore atomic.Int64   // ab so vielen gespeicherten Artikeln jeden POST abbrechen (0 = nie)
 }
 
 func newFakeServer(t *testing.T, limit int64) *fakeServer {
@@ -99,6 +101,17 @@ func (s *fakeServer) handle(c net.Conn) {
 			fmt.Fprint(c, "205 bye\r\n")
 			return
 		case "POST":
+			if s.outage.Add(-1) >= 0 {
+				return // Störung: Verbindung bricht ab
+			}
+			if m := s.maxStore.Load(); m > 0 {
+				s.mu.Lock()
+				full := int64(len(s.articles)) >= m
+				s.mu.Unlock()
+				if full {
+					return
+				}
+			}
 			if s.dropEach > 0 && seq%s.dropEach == 0 && posted == 1 {
 				return // Verbindungsabbruch simulieren
 			}

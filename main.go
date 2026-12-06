@@ -19,7 +19,7 @@ import (
 var webFS embed.FS
 
 // version wird beim Build per -ldflags "-X main.version=..." überschrieben.
-var version = "v1.38.0"
+var version = "v1.39.0"
 
 const listenAddr = "127.0.0.1:8095"
 

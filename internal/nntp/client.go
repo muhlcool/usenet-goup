@@ -36,7 +36,9 @@ type ServerConfig struct {
 	Newsgroup       string `json:"newsgroup"`
 	Poster          string `json:"poster"`
 	RandomizePoster bool   `json:"randomizePoster"`
-	MaxRetries      int    `json:"maxRetries"`
+	// SkipVerify: keine Prüfung nach dem Upload (z. B. für Upload-Blockaccounts).
+	SkipVerify bool `json:"skipVerify"`
+	MaxRetries int  `json:"maxRetries"`
 	// TLSMode: "" / "auto" = nach Port (119 Klartext, sonst TLS), "on" = immer TLS, "off" = nie TLS.
 	TLSMode string `json:"tlsMode,omitempty"`
 }
@@ -214,11 +216,11 @@ func dialNNTP(cfg ServerConfig) (*nntpConn, error) {
 			code, line, err = c.readResponse()
 			if err != nil || code != 281 {
 				c.close()
-				return nil, fmt.Errorf("NNTP Auth fehlgeschlagen (%d): %s", code, line)
+				return nil, fatal(fmt.Errorf("NNTP Auth fehlgeschlagen (%d): %s", code, line))
 			}
 		} else if code != 281 {
 			c.close()
-			return nil, fmt.Errorf("NNTP Auth abgelehnt (%d): %s", code, line)
+			return nil, fatal(fmt.Errorf("NNTP Auth abgelehnt (%d): %s", code, line))
 		}
 	}
 
@@ -337,6 +339,72 @@ func headerSafe(v string) string {
 	}, v)
 }
 
+// fatalError: Fehler, bei dem ein erneuter Versuch nichts bringt (Login falsch, Posten verboten).
+// Alle anderen Fehler (Netz weg, Timeout, Server überlastet) werden mit Pausen wiederholt.
+type fatalError struct{ error }
+
+func (e fatalError) Unwrap() error { return e.error }
+
+func fatal(err error) error { return fatalError{err} }
+
+func isFatal(err error) bool {
+	var f fatalError
+	return errors.As(err, &f)
+}
+
+// retryWaits: Pausen, wenn eine ganze Runde ohne Fortschritt blieb (z. B. Internet kurz weg,
+// Router-Neustart, Provider-Störung). Zusammen gut 8 Minuten, danach gibt der Upload auf.
+var retryWaits = []time.Duration{10 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
+
+// UploadResume hält den Stand eines abgebrochenen Uploads: ein neuer Start sendet nur die
+// fehlenden Segmente. Gilt nur für dieselben Dateien, denselben Server und dieselben Gruppen.
+type UploadResume struct {
+	key         string
+	baseSubject string
+	poster      string
+	timestamp   int64
+	names       []string
+	done        map[[2]int]NZBSegment // [Datei, Teil] -> hochgeladenes Segment
+}
+
+// Done: Zahl der schon hochgeladenen Segmente.
+func (r *UploadResume) Done() int {
+	if r == nil {
+		return 0
+	}
+	return len(r.done)
+}
+
+// Forget entfernt Segmente (z. B. von der Prüfung als fehlend gemeldet), damit sie neu hochgehen.
+func (r *UploadResume) Forget(msgIDs []string) {
+	if r == nil || len(msgIDs) == 0 {
+		return
+	}
+	drop := make(map[string]bool, len(msgIDs))
+	for _, id := range msgIDs {
+		drop[id] = true
+	}
+	for k, seg := range r.done {
+		if drop[seg.MsgID] {
+			delete(r.done, k)
+		}
+	}
+}
+
+// resumeKey: Server, Gruppen und Dateien (Pfad, Größe, Änderungszeit).
+func resumeKey(cfg ServerConfig, groups []string, filePaths []string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s|%d|%s|%s", strings.ToLower(cfg.Host), cfg.Port, cfg.Username, strings.Join(groups, ","))
+	for _, p := range filePaths {
+		info, err := os.Stat(sysproc.NormalizePath(p))
+		if err != nil {
+			return ""
+		}
+		fmt.Fprintf(&b, "|%s:%d:%d", p, info.Size(), info.ModTime().UnixNano())
+	}
+	return b.String()
+}
+
 // errDuplicate: der Server kennt die Message-ID schon. Bei einer Wiederholung heißt das,
 // dass der vorige Versuch angekommen ist, obwohl seine Antwort verloren ging.
 var errDuplicate = errors.New("Artikel bereits vorhanden (Duplikat)")
@@ -372,7 +440,11 @@ func (c *nntpConn) postArticle(msgID, from, newsgroups, subject string, yencBody
 		return 0, err
 	}
 	if code != 340 {
-		return 0, fmt.Errorf("POST nicht erlaubt (%d): %s", code, line)
+		err := fmt.Errorf("POST nicht erlaubt (%d): %s", code, line)
+		if code == 440 || code == 480 || code == 502 {
+			return 0, fatal(err) // Konto darf nicht posten: Warten hilft nicht
+		}
+		return 0, err
 	}
 
 	_ = c.conn.SetDeadline(time.Now().Add(90 * time.Second))
@@ -452,6 +524,12 @@ func UploadFiles(ctx context.Context, cfg ServerConfig, filePaths []string, obfu
 // UploadFilesNamed lädt hoch wie UploadFiles; uploadNames[i] (falls gesetzt) ersetzt den
 // Dateinamen im yEnc-Header und Subject. Die Datei auf der Platte wird nicht umbenannt.
 func UploadFilesNamed(ctx context.Context, cfg ServerConfig, filePaths []string, uploadNames []string, obfuscateHeaders bool, headerLen int, logFn func(string), progressFn func(sysproc.ProgressStats), heartbeatFn func()) (*UploadResult, error) {
+	return UploadFilesResumable(ctx, cfg, filePaths, uploadNames, obfuscateHeaders, headerLen, logFn, progressFn, heartbeatFn, nil)
+}
+
+// UploadFilesResumable wie UploadFilesNamed; resume (darf nil sein) liefert den Stand eines
+// abgebrochenen Uploads und wird am Ende mit dem neuen Stand gefüllt.
+func UploadFilesResumable(ctx context.Context, cfg ServerConfig, filePaths []string, uploadNames []string, obfuscateHeaders bool, headerLen int, logFn func(string), progressFn func(sysproc.ProgressStats), heartbeatFn func(), resume *UploadResume) (*UploadResult, error) {
 	if len(filePaths) == 0 {
 		return nil, fmt.Errorf("keine Dateien zum Hochladen")
 	}
@@ -463,8 +541,16 @@ func UploadFilesNamed(ctx context.Context, cfg ServerConfig, filePaths []string,
 	groupsList := ParseNewsgroups(cfg.Newsgroup)
 	nntpGroupHeader := strings.Join(groupsList, ",")
 
+	key := resumeKey(cfg, groupsList, filePaths)
+	resuming := resume != nil && key != "" && resume.key == key && len(resume.done) > 0
+
 	effectivePoster := strings.TrimSpace(cfg.Poster)
-	if cfg.RandomizePoster || effectivePoster == "" {
+	if resuming {
+		effectivePoster = resume.poster
+		if len(resume.names) == len(filePaths) {
+			uploadNames = resume.names
+		}
+	} else if cfg.RandomizePoster || effectivePoster == "" {
 		effectivePoster = RandomPoster()
 		logFn(fmt.Sprintf("Zufälliger From-Header aktiv: %s", effectivePoster))
 	}
@@ -486,6 +572,10 @@ func UploadFilesNamed(ctx context.Context, cfg ServerConfig, filePaths []string,
 	if obfuscateHeaders {
 		baseSubject = archiver.RandomString(headerLen)
 	}
+	if resuming {
+		baseSubject, postTimestamp = resume.baseSubject, resume.timestamp
+	}
+	alreadyDone := 0
 
 	for idx, path := range filePaths {
 		normFile := sysproc.NormalizePath(path)
@@ -524,6 +614,13 @@ func UploadFilesNamed(ctx context.Context, cfg ServerConfig, filePaths []string,
 		openHandles = append(openHandles, f)
 
 		for p := 0; p < totalParts; p++ {
+			if resuming {
+				if seg, ok := resume.done[[2]int{idx, p}]; ok && seg.MsgID != "" {
+					nzbFiles[idx].Segments[p] = seg
+					alreadyDone++
+					continue
+				}
+			}
 			offset := int64(p) * int64(segmentBytes)
 			toRead := segmentBytes
 			if offset+int64(toRead) > fSize {
@@ -545,6 +642,25 @@ func UploadFilesNamed(ctx context.Context, cfg ServerConfig, filePaths []string,
 				resultSlot:  &nzbFiles[idx].Segments[p],
 			})
 		}
+	}
+
+	// Am Ende (auch bei Fehler) den Stand für einen späteren Neustart festhalten.
+	if resume != nil {
+		defer func() {
+			done := map[[2]int]NZBSegment{}
+			for fi := range nzbFiles {
+				for pi, seg := range nzbFiles[fi].Segments {
+					if seg.MsgID != "" {
+						done[[2]int{fi, pi}] = seg
+					}
+				}
+			}
+			*resume = UploadResume{key: key, baseSubject: baseSubject, poster: effectivePoster,
+				timestamp: postTimestamp, names: append([]string(nil), uploadNames...), done: done}
+		}()
+	}
+	if alreadyDone > 0 {
+		logFn(fmt.Sprintf("Setze abgebrochenen Upload fort: %d Segmente sind schon auf dem Server, %d fehlen noch.", alreadyDone, len(tasks)))
 	}
 
 	modeStr := "SSL/TLS"
@@ -582,12 +698,15 @@ func UploadFilesNamed(ctx context.Context, cfg ServerConfig, filePaths []string,
 
 	// Runden: Segmente, die wegen Verbindungslimits übrig bleiben, werden mit weniger Verbindungen
 	// erneut verteilt. So kann kein Segment still verloren gehen.
-	var firstErr atomic.Pointer[error]
+	// Ohne Fortschritt (Netz weg, Provider gestört) wird mit wachsenden Pausen erneut versucht.
+	var firstErr, lastErr atomic.Pointer[error]
 	setErr := func(e error) { firstErr.CompareAndSwap(nil, &e) }
+	noteErr := func(e error) { lastErr.Store(&e) }
 	pending := tasks
 	conns := cfg.Connections
-	for round := 1; len(pending) > 0 && firstErr.Load() == nil; round++ {
-		peak := runUploadRound(ctx, cfg, conns, pending, stats, logFn, setErr, firstErr.Load)
+	stalls := 0
+	for len(pending) > 0 && firstErr.Load() == nil {
+		peak := runUploadRound(ctx, cfg, conns, pending, stats, logFn, setErr, noteErr, firstErr.Load)
 		if firstErr.Load() != nil || ctx.Err() != nil {
 			break
 		}
@@ -600,15 +719,34 @@ func UploadFilesNamed(ctx context.Context, cfg ServerConfig, filePaths []string,
 		if len(missing) == 0 {
 			break
 		}
-		if len(missing) == len(pending) || round >= 5 {
-			setErr(fmt.Errorf("%d Segmente konnten nicht hochgeladen werden (kein Fortschritt mit dem Provider)", len(missing)))
+		if len(missing) < len(pending) {
+			// Fortschritt: sofort weiter, mit so vielen Verbindungen wie zuletzt gleichzeitig gingen.
+			stalls = 0
+			conns = max(peak, 1)
+			logFn(fmt.Sprintf("Hinweis: %d Segmente offen — neue Runde mit %d Verbindungen.", len(missing), conns))
+			pending = missing
+			continue
+		}
+		if stalls >= len(retryWaits) {
+			if e := lastErr.Load(); e != nil {
+				setErr(fmt.Errorf("%d Segmente konnten nicht hochgeladen werden, letzter Fehler: %w", len(missing), *e))
+			} else {
+				setErr(fmt.Errorf("%d Segmente konnten nicht hochgeladen werden (kein Fortschritt mit dem Provider)", len(missing)))
+			}
 			break
 		}
-		if peak < 1 {
-			peak = 1
+		wait := retryWaits[stalls]
+		stalls++
+		reason := "keine Verbindung"
+		if e := lastErr.Load(); e != nil {
+			reason = (*e).Error()
 		}
-		conns = peak
-		logFn(fmt.Sprintf("Hinweis: %d Segmente offen — neue Runde mit %d Verbindungen.", len(missing), conns))
+		logFn(fmt.Sprintf("Upload stockt (%s). Neuer Versuch %d/%d in %s ...", reason, stalls, len(retryWaits), wait))
+		select {
+		case <-ctx.Done():
+		case <-time.After(wait):
+		}
+		conns = cfg.Connections
 		pending = missing
 	}
 
@@ -655,7 +793,7 @@ func UploadFilesNamed(ctx context.Context, cfg ServerConfig, filePaths []string,
 // runUploadRound verteilt queue auf bis zu conns Worker. Liefert die höchste Zahl gleichzeitig
 // aktiver Verbindungen (für die nächste Runde, falls der Provider weniger erlaubt).
 func runUploadRound(ctx context.Context, cfg ServerConfig, conns int, queue []uploadTask, stats *uploadStats,
-	logFn func(string), setErr func(error), failed func() *error) int {
+	logFn func(string), setErr, noteErr func(error), failed func() *error) int {
 	// Nie mehr Worker als Segmente: spart Speicher und Verbindungen bei kleinen Uploads.
 	conns = max(1, min(conns, len(queue)))
 
@@ -732,6 +870,9 @@ func runUploadRound(ctx context.Context, cfg ServerConfig, conns int, queue []up
 						conn, dialErr = dialNNTP(cfg)
 						if dialErr != nil {
 							postErr = dialErr
+							if isFatal(dialErr) {
+								break
+							}
 							if isConnectionLimitError(dialErr) && active.Load() > 0 {
 								if limitWarned.CompareAndSwap(false, true) {
 									logFn(fmt.Sprintf("Hinweis: Provider-Verbindungslimit erreicht (%v) — reduziere auf %d aktive Verbindungen.", dialErr, active.Load()))
@@ -752,7 +893,7 @@ func runUploadRound(ctx context.Context, cfg ServerConfig, conns int, queue []up
 					}
 
 					sentBrutto, postErr = conn.postArticle(msgID, task.poster, task.newsgroup, subj, encBuf)
-					if postErr == nil {
+					if postErr == nil || isFatal(postErr) {
 						break
 					}
 					if errors.Is(postErr, errDuplicate) && attempt > 1 {
@@ -772,7 +913,13 @@ func runUploadRound(ctx context.Context, cfg ServerConfig, conns int, queue []up
 				}
 
 				if postErr != nil {
-					setErr(fmt.Errorf("Worker %d Fehler bei %s (Part %d): %w", workerID, task.fileName, task.partNum, postErr))
+					wrapped := fmt.Errorf("Worker %d Fehler bei %s (Part %d): %w", workerID, task.fileName, task.partNum, postErr)
+					if isFatal(postErr) {
+						setErr(wrapped)
+					} else {
+						// Segment bleibt offen; die nächste Runde versucht es erneut (ggf. nach einer Pause).
+						noteErr(postErr)
+					}
 					return
 				}
 
