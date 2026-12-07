@@ -3,7 +3,7 @@
 # Bricht beim ersten Fehler ab und meldet klar, ob alles geklappt hat.
 $ErrorActionPreference = "Stop"
 
-$Version = "v1.39.0"
+$Version = "v1.40.0"
 $LdFlags = "-s -w -X main.version=$Version"
 $OutDir  = Join-Path $PSScriptRoot "dist"
 
@@ -15,7 +15,8 @@ function Invoke-Go {
 
 # Alle Zielsysteme: Name der Datei, Betriebssystem, Prozessor
 $Targets = @(
-    @{ Name = "Usenet_GoUp-$Version-windows-x86_64.exe"; OS = "windows"; Arch = "amd64" },
+    @{ Name = "Usenet_GoUp-$Version-windows-x86_64.exe";     OS = "windows"; Arch = "amd64" },
+    @{ Name = "Usenet_GoUp-$Version-windows-x86_64-cli.exe"; OS = "windows"; Arch = "amd64"; Cli = $true },
     @{ Name = "Usenet_GoUp-$Version-linux-x86_64";       OS = "linux";   Arch = "amd64" },
     @{ Name = "Usenet_GoUp-$Version-linux-aarch64";      OS = "linux";   Arch = "arm64" },
     @{ Name = "Usenet_GoUp-$Version-macos-x86_64";       OS = "darwin";  Arch = "amd64" },
@@ -38,13 +39,14 @@ try {
         $env:GOOS   = $t.OS
         $env:GOARCH = $t.Arch
         $flags = $LdFlags
-        if ($t.OS -eq "windows") { $flags = "$LdFlags -H=windowsgui" }
+        if ($t.Cli) { $flags = "$LdFlags -X main.cliOnly=1" }
+        elseif ($t.OS -eq "windows") { $flags = "$LdFlags -H=windowsgui" }
         Invoke-Go vet ./...
         Invoke-Go build -trimpath "-ldflags=$flags" -o (Join-Path $OutDir $t.Name) .
     }
 
     Write-Host ""
-    Write-Host "ERFOLG: Alle 5 Builds liegen in $OutDir" -ForegroundColor Green
+    Write-Host "ERFOLG: Alle 6 Builds liegen in $OutDir" -ForegroundColor Green
 }
 catch {
     Write-Host ""

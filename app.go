@@ -222,11 +222,18 @@ func cleanupOrphansIn(tmpRoot, normKeep string) int {
 	}
 	removed := 0
 	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
 		name := entry.Name()
 		if !strings.HasPrefix(name, "usenet-goup-") {
+			continue
+		}
+		if !entry.IsDir() {
+			// Verwaistes Lebenszeichen (Ordner schon weg, Prozess beendet) mit entfernen.
+			if strings.HasSuffix(name, liveSuffix) {
+				full := filepath.Join(tmpRoot, name)
+				if _, err := os.Stat(strings.TrimSuffix(full, liveSuffix)); err != nil && !markerFresh(strings.TrimSuffix(full, liveSuffix)) {
+					_ = os.Remove(full)
+				}
+			}
 			continue
 		}
 		full := filepath.Join(tmpRoot, name)
@@ -234,11 +241,59 @@ func cleanupOrphansIn(tmpRoot, normKeep string) int {
 		if normKeep != "" && strings.EqualFold(normFull, normKeep) {
 			continue
 		}
+		if markerFresh(full) {
+			continue // gehört zu einem gerade laufenden Job (z. B. Kommandozeile)
+		}
 		if err := os.RemoveAll(sysproc.NormalizePath(full)); err == nil {
+			_ = os.Remove(full + liveSuffix)
 			removed++
 		}
 	}
 	return removed
+}
+
+// Lebenszeichen laufender Jobs: Datei "<Arbeitsordner>.alive" neben dem Ordner (nicht darin,
+// sonst würde sie mit hochgeladen), alle 30 s erneuert. Aufräumen lässt Ordner mit frischem
+// Lebenszeichen in Ruhe. Funktioniert auf allen Systemen gleich, ohne Prozess-IDs.
+const (
+	liveSuffix   = ".alive"
+	liveInterval = 30 * time.Second
+	liveMaxAge   = 2 * time.Minute
+)
+
+// removeWorkDir löscht einen Arbeitsordner samt Lebenszeichen.
+func removeWorkDir(dir string) {
+	if dir == "" {
+		return
+	}
+	norm := sysproc.NormalizePath(dir)
+	_ = os.RemoveAll(norm)
+	_ = os.Remove(norm + liveSuffix)
+}
+
+func markerFresh(dir string) bool {
+	info, err := os.Stat(dir + liveSuffix)
+	return err == nil && time.Since(info.ModTime()) < liveMaxAge
+}
+
+// markLive schreibt das Lebenszeichen und hält es aktuell, bis der Ordner weg ist.
+func markLive(dir string) {
+	marker := dir + liveSuffix
+	if os.WriteFile(marker, nil, 0o600) != nil {
+		return
+	}
+	go func() {
+		t := time.NewTicker(liveInterval)
+		defer t.Stop()
+		for range t.C {
+			if _, err := os.Stat(dir); err != nil {
+				_ = os.Remove(marker)
+				return
+			}
+			now := time.Now()
+			_ = os.Chtimes(marker, now, now)
+		}
+	}()
 }
 
 func (a *app) handleCacheClear(w http.ResponseWriter, r *http.Request) {

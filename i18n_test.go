@@ -15,6 +15,7 @@ import (
 // Meldungen, die schon englisch bzw. sprachneutral sind und keine Übersetzung brauchen.
 var englishOK = map[string]bool{
 	"Worker %d Panic: %v": true,
+	"input aborted":       true, // interner Merker der Kommandozeile, wird nie angezeigt
 	"EmptyClipboard: %v":  true, "GlobalAlloc: %v": true, "GlobalLock: %v": true, "SetClipboardData: %v": true,
 }
 

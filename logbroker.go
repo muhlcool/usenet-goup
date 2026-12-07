@@ -20,6 +20,18 @@ type LogBroker struct {
 	mu      sync.Mutex
 	clients map[chan sseEvent]bool
 	crash   *sysproc.CrashLogger
+
+	// Nur Kommandozeile: statt Konsolen-Log gehen Meldungen und Fortschritt hierhin.
+	sink         func(msg string)
+	progressSink func(sysproc.ProgressStats)
+}
+
+func (b *LogBroker) console(msg string) {
+	if b.sink != nil {
+		b.sink(msg)
+		return
+	}
+	log.Println(msg)
 }
 
 func NewLogBroker(crash *sysproc.CrashLogger) *LogBroker {
@@ -32,7 +44,7 @@ func NewLogBroker(crash *sysproc.CrashLogger) *LogBroker {
 // LogSecret zeigt uiMsg (enthält z. B. das Archiv-Passwort) nur in der Oberfläche.
 // Konsole und Crash-Log bekommen consoleMsg ohne Geheimnis.
 func (b *LogBroker) LogSecret(uiMsg, consoleMsg string) {
-	log.Println(consoleMsg)
+	b.console(consoleMsg)
 	if b.crash != nil {
 		b.crash.Heartbeat()
 	}
@@ -47,7 +59,7 @@ func (b *LogBroker) broadcastLog(msg string) {
 }
 
 func (b *LogBroker) Log(msg string) {
-	log.Println(msg)
+	b.console(msg)
 	if b.crash != nil {
 		b.crash.Heartbeat()
 		if strings.Contains(msg, "FEHLER") || strings.Contains(msg, "Abbruch") || strings.Contains(msg, "Hinweis:") {
@@ -60,6 +72,9 @@ func (b *LogBroker) Log(msg string) {
 func (b *LogBroker) Progress(stats sysproc.ProgressStats) {
 	if b.crash != nil {
 		b.crash.Heartbeat()
+	}
+	if b.progressSink != nil {
+		b.progressSink(stats)
 	}
 	if raw, err := json.Marshal(struct {
 		sysproc.ProgressStats

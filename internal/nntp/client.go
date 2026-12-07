@@ -176,6 +176,11 @@ func dialNNTP(cfg ServerConfig) (*nntpConn, error) {
 		rawConn, err = dialer.Dial("tcp", addr)
 	}
 	if err != nil {
+		// Unbekannter Hostname (Tippfehler): Warten hilft nicht, sofort melden.
+		var dnsErr *net.DNSError
+		if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+			return nil, fatal(err)
+		}
 		return nil, err
 	}
 
@@ -351,6 +356,9 @@ func isFatal(err error) bool {
 	var f fatalError
 	return errors.As(err, &f)
 }
+
+// IsFatal: Fehler, bei dem Warten nichts bringt (Login falsch, Posten verboten, Host unbekannt).
+func IsFatal(err error) bool { return isFatal(err) }
 
 // retryWaits: Pausen, wenn eine ganze Runde ohne Fortschritt blieb (z. B. Internet kurz weg,
 // Router-Neustart, Provider-Störung). Zusammen gut 8 Minuten, danach gibt der Upload auf.

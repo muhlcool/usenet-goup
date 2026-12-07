@@ -63,7 +63,13 @@ func ramTempDir(t *testing.T) string {
 func usenetDirsIn(t *testing.T, root string) []string {
 	t.Helper()
 	m, _ := filepath.Glob(filepath.Join(root, "usenet-goup-*"))
-	return m
+	var dirs []string
+	for _, p := range m {
+		if info, err := os.Stat(p); err == nil && info.IsDir() {
+			dirs = append(dirs, p) // Lebenszeichen-Dateien (.alive) zählen nicht
+		}
+	}
+	return dirs
 }
 
 func TestIsRAMBacked(t *testing.T) {

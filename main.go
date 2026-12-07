@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 	"time"
 
 	"usenet-goup/internal/sysproc"
@@ -19,13 +20,29 @@ import (
 var webFS embed.FS
 
 // version wird beim Build per -ldflags "-X main.version=..." überschrieben.
-var version = "v1.39.0"
+var version = "v1.40.0"
 
 const listenAddr = "127.0.0.1:8095"
 
 func main() {
 	appDir, legacyDir := getDataDir()
 	a := newApp(appDir, legacyDir)
+	if args := cliArgs(os.Args[1:]); useCLI(runtime.GOOS, args) {
+		prepareConsole()
+		a.crashLog.AppendEvent("START-CLI", fmt.Sprintf("Usenet GoUp %s Kommandozeile (os=%s, arch=%s, pid=%d)", version, runtime.GOOS, runtime.GOARCH, os.Getpid()))
+		code := runCLI(a, args, os.Stdin, os.Stdout, os.Stderr)
+		if ownConsole() {
+			// Per Doppelklick gestartet: Fenster offen lassen, damit Hilfe/Ergebnis lesbar bleibt.
+			a.broker.sink = func(string) {} // Hinweise wurden schon ausgegeben
+			if cfg, _ := a.loadConfig(); cfg.Language == "en" {
+				fmt.Print("\nPress Enter to close this window ...")
+			} else {
+				fmt.Print("\nZum Schließen Enter drücken ...")
+			}
+			_, _ = fmt.Scanln()
+		}
+		os.Exit(code)
+	}
 	a.crashLog.StartFreezeWatchdog()
 	a.crashLog.AppendEvent("START", fmt.Sprintf("Usenet GoUp %s gestartet (os=%s, arch=%s, pid=%d)", version, runtime.GOOS, runtime.GOARCH, os.Getpid()))
 
@@ -71,6 +88,17 @@ func main() {
 		a.crashLog.AppendEvent("SERVER-FATAL", err.Error())
 		log.Fatal(err)
 	}
+}
+
+// cliArgs entfernt Parameter, die das System selbst anhängt (ältere macOS-Versionen: -psn_...).
+func cliArgs(args []string) []string {
+	var out []string
+	for _, a := range args {
+		if !strings.HasPrefix(a, "-psn_") {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 func openBrowser(url string) {

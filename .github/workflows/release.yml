@@ -1,4 +1,4 @@
-# Komplettes Release automatisch: Sobald ein Tag wie v1.39.0 gepusht wird, prüft GitHub den
+# Komplettes Release automatisch: Sobald ein Tag wie v1.40.0 gepusht wird, prüft GitHub den
 # Code, legt einen Release-ENTWURF an (Text aus .github/release-notes/<tag>.md) und hängt alle
 # Programmdateien, AppImages und je eine .sha256-Datei an. Veröffentlicht wird von Hand per
 # "Publish release" im Entwurf, erst dann ist das Release öffentlich sichtbar.
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Vorhandener Tag, z. B. v1.39.0 (baut die Dateien neu und hängt sie an)"
+        description: "Vorhandener Tag, z. B. v1.40.0 (baut die Dateien neu und hängt sie an)"
         required: true
 
 permissions: {}
@@ -92,15 +92,20 @@ jobs:
         run: |
           mkdir -p dist
           # GOOS GOARCH Dateiname-Suffix
+          # Windows: Fenster-Datei (ohne Konsole) und getrennte Kommandozeilen-Datei.
           while read -r os arch suffix; do
             out="dist/Usenet_GoUp-${TAG}-${suffix}"
             flags="-s -w -X main.version=${TAG}"
-            if [ "$os" = "windows" ]; then flags="$flags -H=windowsgui"; fi
+            case "$suffix" in
+              *-cli.exe) flags="$flags -X main.cliOnly=1" ;;
+              *.exe) flags="$flags -H=windowsgui" ;;
+            esac
             echo "Baue $out"
             GOOS=$os GOARCH=$arch go build -trimpath -ldflags="$flags" -o "$out" .
             go version -m "$out" | grep -q "GOOS=$os" || { echo "falsches Ziel in $out" >&2; exit 1; }
           done <<'EOF'
           windows amd64 windows-x86_64.exe
+          windows amd64 windows-x86_64-cli.exe
           linux amd64 linux-x86_64
           linux arm64 linux-aarch64
           darwin amd64 macos-x86_64

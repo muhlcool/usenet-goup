@@ -103,7 +103,7 @@ type preparedPackage struct {
 // removeJobDir löscht ausschließlich den eigenen Arbeitsordner, nie Quelldateien.
 func (p preparedPackage) removeJobDir() {
 	if p.jobDir != "" {
-		_ = os.RemoveAll(sysproc.NormalizePath(p.jobDir))
+		removeWorkDir(p.jobDir)
 	}
 }
 
@@ -267,7 +267,7 @@ func (a *app) runJob(ctx context.Context, req PipelineRequest) (map[string]any, 
 		a.broker.Log(fmt.Sprintf("=== ERFOLG! NZB gespeichert unter: %s ===", displayNzb))
 		a.broker.Log("Posting-Vorlage abgeschaltet: nur die NZB wurde erstellt.")
 		a.crashLog.AppendEvent("JOB-DONE", "nzb="+displayNzb)
-		return map[string]any{"status": "ok", "nzbPath": displayNzb, "verifyMissing": missing}, nil
+		return map[string]any{"status": "ok", "nzbPath": displayNzb, "verifyMissing": missing, "password": pkg.password}, nil
 	}
 
 	a.crashLog.SetState("phase4:meta")
@@ -311,7 +311,7 @@ func (a *app) runJob(ctx context.Context, req PipelineRequest) (map[string]any, 
 		a.broker.Log(fmt.Sprintf("Posting-Vorlage gespeichert unter: %s", txtPath))
 	}
 	a.crashLog.AppendEvent("JOB-DONE", "nzb="+displayNzb)
-	return map[string]any{"status": "ok", "nzbPath": displayNzb, "txtPath": txtPath, "coverPreview": coverPreview, "postingTemplate": postingTemplate, "verifyMissing": missing}, nil
+	return map[string]any{"status": "ok", "nzbPath": displayNzb, "txtPath": txtPath, "coverPreview": coverPreview, "postingTemplate": postingTemplate, "verifyMissing": missing, "password": pkg.password}, nil
 }
 
 // preparePackage nimmt ein gültiges Paket aus dem Cache oder packt neu (Archiv + PAR2).
@@ -346,7 +346,7 @@ func (a *app) preparePackage(ctx context.Context, req PipelineRequest, normSrc, 
 		return preparedPackage{}, jErr
 	}
 	failCleanup := func(kind string, err error) (preparedPackage, *jobError) {
-		_ = os.RemoveAll(jobDir)
+		removeWorkDir(jobDir)
 		return preparedPackage{}, newJobError(http.StatusInternalServerError, kind, err)
 	}
 	a.broker.Log(fmt.Sprintf("=== Starte Job für: %s ===", filepath.Base(displaySrc)))
@@ -418,6 +418,7 @@ func (a *app) createJobDirFor(need int64, _ string) (string, *jobError) {
 			if err != nil {
 				continue
 			}
+			markLive(dir)
 			if len(notes) > 0 {
 				a.broker.Log(fmt.Sprintf("Arbeitsordner: %s (%s).", sysproc.DisplayPath(base), strings.Join(notes, ", ")))
 			}

@@ -123,7 +123,7 @@ func (a *app) prepareDirect(ctx context.Context, req PipelineRequest, normSrc, d
 	a.crashLog.SetState("phase2:par2")
 	par2Files, err := par2.CreatePar2In(ctx, inputDir, jobDir, baseName, req.Par2Engine, pct, files, a.broker.Log, a.broker.Progress)
 	if err != nil {
-		_ = os.RemoveAll(jobDir)
+		removeWorkDir(jobDir)
 		return preparedPackage{}, newJobError(http.StatusInternalServerError, "PAR2", err)
 	}
 	return preparedPackage{files: append(files, par2Files...), jobDir: jobDir, direct: true}, nil

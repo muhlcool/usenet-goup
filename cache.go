@@ -46,7 +46,7 @@ func (c *DryRunCache) SetResume(r *nntp.UploadResume) {
 // resetLocked leert den Cache (Aufrufer hält mu); deleteDir löscht auch den Paketordner.
 func (c *DryRunCache) resetLocked(deleteDir bool) {
 	if deleteDir && c.JobDir != "" {
-		_ = os.RemoveAll(sysproc.NormalizePath(c.JobDir))
+		removeWorkDir(c.JobDir)
 	}
 	c.Fingerprint = ""
 	c.JobDir = ""
@@ -111,7 +111,7 @@ func (c *DryRunCache) Store(fp string, jobDir string, paths []string, pwd string
 	defer c.mu.Unlock()
 
 	if c.JobDir != "" && c.JobDir != jobDir {
-		_ = os.RemoveAll(sysproc.NormalizePath(c.JobDir))
+		removeWorkDir(c.JobDir)
 	}
 	metas := make([]cachedFileMeta, 0, len(paths))
 	for _, p := range paths {

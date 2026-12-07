@@ -1,10 +1,11 @@
-# Usenet GoUp (v1.39.0)
+# Usenet GoUp (v1.40.0)
 
 High-Speed Cross-Platform Usenet Uploader in Go (Windows, Linux, macOS).
 
-<img width="800" alt="Usenet GoUp v1.39.0" src="docs/screenshot.png" />
+<img width="800" alt="Usenet GoUp v1.40.0" src="docs/screenshot.png" />
 
-## Features (v1.39.0)
+## Features (v1.40.0)
+- **Command Line (CLI):** Upload a file or folder with one command, using the same settings as the web interface (see [Command Line](#command-line)). On Windows there is a separate `-cli.exe`; on Linux/macOS the same program starts the CLI as soon as you pass parameters.
 - **Two Modes: "Pack and upload" or "Upload only (1:1)":** Upload only sends a single file (any extension) or all files directly inside a folder unchanged, without packing or splitting and without copying them. System files (`Thumbs.db`, `desktop.ini`, `.DS_Store`) and symbolic links are skipped; folders with subfolders are rejected with a clear message because an NZB has no folder structure.
 - **PAR2:** Always created when packing. In upload-only mode a "Create PAR2 recovery files" switch makes it optional; PAR2 is then written to the work folder, never into your source folder. With PAR2, filenames can be obfuscated (originals stay untouched on disk, PAR2 restores the names on download); without PAR2 only the subject headers are obfuscated.
 - **Existing Archive Password (Upload only):** If you already packed and encrypted your archive yourself, enter its password in upload-only mode. It is written into the NZB (`<meta type="password">`, used by SABnzbd / NZBGet to unpack automatically) and into the posting template. It is never saved.
@@ -20,7 +21,7 @@ High-Speed Cross-Platform Usenet Uploader in Go (Windows, Linux, macOS).
 - **MediaInfo Detection:** Automatically finds the largest media file (`.mkv`, `.mp4`, `.avi`, `.m2ts`, etc.) and reads container metadata natively in Go (MKV, MP4/MOV, AVI) with bounded `mediainfo` / `ffprobe` CLI fallbacks.
 - **No Contact with Third Parties by Default:** Apart from the news server, GoUp sends nothing anywhere. There is no telemetry, no update check and no usage statistics. An IMDb ID is taken only from the NFO or the release name.
 - **Optional Online Metadata (off by default):** The "Search cover & description online" switch (movies/series template) looks up poster, description and a missing IMDb ID at TMDB (built-in public key), TVMaze and, as a last resort, a DuckDuckGo web search, and inserts them into the posting template. There is no external image upload: a local cover (`cover.jpg`, `poster.jpg`, `folder.jpg`) is only reported in the log and can be uploaded manually if desired.
-- **Device & Resource Protection:** Only regular files and folders are accepted as source or output; device paths (`/dev/...`, `\\.\PhysicalDrive0`), pipes and system folders (`/proc`, `/sys`) are rejected. NFO files are read with a 2 MB limit. The archive password is shown in the web interface only, never written to the console log.
+- **Device & Resource Protection:** Only regular files and folders are accepted as source or output; device paths (`/dev/...`, `\\.\PhysicalDrive0`), pipes and system folders (`/proc`, `/sys`) are rejected. NFO files are read with a 2 MB limit. The archive password is shown in the web interface only, never written to the console log (the command line shows it once in the final summary, as it is also written into the NZB).
 - **Local API Security & Hardening:** Loopback-only binding (`127.0.0.1` / `[::1]`), strict `Host` / `Origin` / `Sec-Fetch-Site` CSRF and DNS-rebinding protection, bounded JSON request bodies (`413` on oversized payloads), and AES-encrypted stored secrets.
 - **Special Character, Unicode & Long-Path Protection:** Windows Extended-Length (`\\?\\`), XML control character sanitization, and CP437/UTF-8 NFO decoding.
 - **Smart Work Directory (Raspberry Pi):** Packages are built in the system temp folder (`TMPDIR` is respected). If it is RAM-based (`tmpfs`, e.g. `/tmp` on Raspberry Pi) or too small, GoUp automatically uses `work/` inside its data folder on disk instead. Leftover work folders from a crash or a killed process are removed at the next start.
@@ -29,7 +30,9 @@ High-Speed Cross-Platform Usenet Uploader in Go (Windows, Linux, macOS).
 ## Project Structure
 | File / Package | Content |
 | --- | --- |
-| `main.go` | Startup, port check, open browser |
+| `main.go` | Startup, port check, open browser, CLI or web interface |
+| `cli.go` | Command line: parameters, interactive `--config`, progress line, exit codes |
+| `term_*.go` | Terminal detection and hidden password input (Windows console API, Linux/macOS termios), no third-party modules |
 | `app.go` | Server state, routes, configuration, small API handlers |
 | `pipeline.go` | Upload job: archive/PAR2 (or cache) -> upload -> NZB -> metadata/template |
 | `direct.go` | "Upload only" mode: file collection, optional PAR2, filename obfuscation without renaming |
@@ -56,20 +59,87 @@ Toolchain: builds require Go 1.27.4 or newer (`toolchain` in `go.mod`, includes 
 
 ## Build (Windows - Windowless Including App Icon)
 ```powershell
-go build -trimpath -ldflags="-s -w -H=windowsgui -X main.version=v1.39.0" -o usenet-goup.exe .
+go build -trimpath -ldflags="-s -w -H=windowsgui -X main.version=v1.40.0" -o usenet-goup.exe .
+```
+
+## Build (Windows - Command Line)
+```powershell
+go build -trimpath -ldflags="-s -w -X main.cliOnly=1 -X main.version=v1.40.0" -o usenet-goup-cli.exe .
 ```
 
 ## Build (Linux / macOS)
 ```bash
-go build -trimpath -ldflags="-s -w -X main.version=v1.39.0" -o usenet-goup .
+go build -trimpath -ldflags="-s -w -X main.version=v1.40.0" -o usenet-goup .
 ```
+
+## Command Line
+The command line uses the same `config.json` as the web interface. Settings changed in one are used by the other.
+
+| System | Program |
+|---|---|
+| Windows | `Usenet_GoUp-<version>-windows-x86_64-cli.exe` (the normal `.exe` is the web interface only and ignores parameters) |
+| Linux / macOS / AppImage | the same file: without parameters the web interface starts, with parameters the CLI |
+
+```text
+usenet-goup --config              set up and save settings (asks one by one)
+usenet-goup PATH                  upload a file or folder with the saved settings
+usenet-goup --direct PATH         this time "upload only" (files unchanged)
+usenet-goup --pack PATH           this time "pack and upload"
+usenet-goup --dry-run PATH        only pack and create PAR2, no upload
+usenet-goup --test                test the connection to the news server
+usenet-goup --help | --version
+
+--ask-password    with --direct: ask (hidden) for the password of your own archive
+--no-template     create only the NZB, no posting template
+--out FOLDER      write NZB/TXT into this folder
+--nfo FILE        use this NFO file
+--lang de|en      language of the output
+```
+
+`--config` asks every setting one by one. The allowed values are shown in round brackets, the current value in square brackets; Enter keeps it, invalid input is asked again, `-` clears optional text fields. Passwords are entered hidden and never accepted as parameters (they would end up in the shell history and process list). At the end a summary is shown before saving; Ctrl+C cancels without saving.
+
+Examples:
+```powershell
+# Windows (PowerShell)
+.\Usenet_GoUp-v1.40.0-windows-x86_64-cli.exe --config
+.\Usenet_GoUp-v1.40.0-windows-x86_64-cli.exe "D:\Uploads\My.Movie.2024"
+.\Usenet_GoUp-v1.40.0-windows-x86_64-cli.exe --direct --ask-password "D:\Uploads\Archive"
+```
+```bash
+# Linux / macOS
+./usenet-goup --config
+./usenet-goup "/data/My.Movie.2024"
+./usenet-goup --direct --no-template --out ~/nzb "/data/Audiobook"
+```
+
+Progress is shown as one updating line in a terminal and as a plain line every 10 seconds when the output is redirected to a file. Ctrl+C cancels cleanly (running packers are stopped, the work folder is removed). One path per call; there is deliberately no watch folder or queue.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | Unexpected error |
+| 2 | Wrong call (unknown parameter, missing value) |
+| 3 | Uploaded, but the upload check reports missing parts (NZB was written; run again) |
+| 4 | No or invalid settings (run `--config`) |
+| 5 | Problem with the source (not found, not allowed, subfolders in upload-only mode) |
+| 6 | Packing failed (incl. not enough disk space) |
+| 7 | PAR2 failed |
+| 8 | Login or connection refused (wrong login, no posting rights, unknown server) |
+| 9 | Upload failed after all retries |
+| 10 | NZB or posting template could not be written |
+| 130 | Cancelled with Ctrl+C |
+
+If the Windows `-cli.exe` is started by double-click, it shows the help and waits for Enter instead of closing at once.
+
+Running the CLI while the web interface is open is fine: work folders of a running job are marked and never removed by the other one.
 
 ## Downloads
 Every release on GitHub contains (built automatically by GitHub Actions from the tagged source):
 
 | File | System |
 |---|---|
-| `Usenet_GoUp-<version>-windows-x86_64.exe` | Windows 64-bit |
+| `Usenet_GoUp-<version>-windows-x86_64.exe` | Windows 64-bit (web interface) |
+| `Usenet_GoUp-<version>-windows-x86_64-cli.exe` | Windows 64-bit (command line) |
 | `Usenet_GoUp-<version>-linux-x86_64` | Linux x86_64 |
 | `Usenet_GoUp-<version>-linux-aarch64` | Linux ARM64 (e.g. Raspberry Pi with 64-bit OS) |
 | `Usenet_GoUp-<version>-macos-x86_64` | macOS Intel |
