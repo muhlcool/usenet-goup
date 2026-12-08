@@ -43,6 +43,7 @@ var enFormats = [][2]string{
 	{"Quellpfad nicht verwendbar: %s (%v)", "Source path not usable: %s (%v)"},
 	{"Ausgabeordner ist kein Ordner: %s", "Output folder is not a folder: %s"},
 	{"Ausgabeordner nicht verwendbar: %s (%v)", "Output folder not usable: %s (%v)"},
+	{"Ausgabeordner nicht gefunden: %s", "Output folder not found: %s"},
 	{"Kein NNTP-Host konfiguriert.", "No NNTP host configured."},
 	{"Kein NNTP-Host angegeben.", "No NNTP host given."},
 	{"NFO-Datei erkannt und dekodiert: %s", "NFO file detected and decoded: %s"},

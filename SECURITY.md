@@ -8,7 +8,7 @@ Report them privately via GitHub instead:
 **Security** tab → **Report a vulnerability** (private vulnerability reporting).
 
 Please include:
-- the affected version (e.g. `v1.40.0`) and operating system,
+- the affected version (e.g. `v1.40.1`) and operating system,
 - a short description and, if possible, steps to reproduce.
 
 You will get a reply as soon as possible. Fixes are released as a new version; the release notes mention security fixes.

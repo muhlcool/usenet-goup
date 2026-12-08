@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -172,6 +173,9 @@ func (a *app) runJob(ctx context.Context, req PipelineRequest) (map[string]any, 
 			return nil, newJobError(http.StatusBadRequest, "INPUT", fmt.Errorf("Ausgabeordner ist kein Ordner: %s", sysproc.DisplayPath(out)))
 		} else if errors.Is(err, sysproc.ErrNotPlainPath) {
 			return nil, newJobError(http.StatusBadRequest, "INPUT", fmt.Errorf("Ausgabeordner nicht verwendbar: %s (%v)", sysproc.DisplayPath(out), err))
+		} else if errors.Is(err, fs.ErrNotExist) {
+			// Vor dem Upload melden statt die NZB hinterher in den Temp-Ordner zu retten.
+			return nil, newJobError(http.StatusBadRequest, "INPUT", fmt.Errorf("Ausgabeordner nicht gefunden: %s", sysproc.DisplayPath(out)))
 		}
 	}
 

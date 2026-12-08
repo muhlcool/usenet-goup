@@ -328,6 +328,11 @@ func (c *cli) upload(cfg config.AppConfig, o cliOptions) int {
 		} else {
 			req.NfoPath = o.nfo
 		}
+		// Tippfehler sofort melden, statt still eine andere NFO zu nehmen.
+		if info, err := os.Stat(req.NfoPath); err != nil || !info.Mode().IsRegular() {
+			c.sayErr("NFO-Datei nicht gefunden: "+req.NfoPath, "NFO file not found: "+req.NfoPath)
+			return exitInput
+		}
 	}
 	if o.askPassword {
 		pw, ok := c.readSecret(c.t("Vorhandenes Archiv-Passwort (Eingabe unsichtbar, leer = keins): ",
@@ -342,7 +347,13 @@ func (c *cli) upload(cfg config.AppConfig, o cliOptions) int {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	sigs := make(chan os.Signal, 2)
-	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	stopOn := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if !signal.Ignored(syscall.SIGHUP) {
+		// Abmelden ohne nohup/screen: sauber aufräumen statt Arbeitsordner liegen zu lassen.
+		// Mit nohup bleibt SIGHUP ignoriert und der Upload läuft weiter.
+		stopOn = append(stopOn, syscall.SIGHUP)
+	}
+	signal.Notify(sigs, stopOn...)
 	defer signal.Stop(sigs)
 	go func() {
 		if _, ok := <-sigs; !ok {
@@ -354,6 +365,11 @@ func (c *cli) upload(cfg config.AppConfig, o cliOptions) int {
 			os.Exit(exitInterrupts) // zweites Strg+C: sofort beenden
 		}
 	}()
+
+	if n := cleanupStaleMarked(c.a.workBases()...); n > 0 {
+		c.say(fmt.Sprintf("%d alte Arbeitsordner abgebrochener Läufe entfernt.", n),
+			fmt.Sprintf("Removed %d old work folders of interrupted runs.", n))
+	}
 
 	res, jErr := c.a.runJob(ctx, req)
 	c.mu.Lock()

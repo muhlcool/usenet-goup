@@ -362,6 +362,28 @@ func (a *app) stopAndClean() {
 	a.dryCache.Clear(true)
 }
 
+// cleanupStaleMarked: für die Kommandozeile. Entfernt nur Arbeitsordner, deren Lebenszeichen
+// seit über einem Tag nicht erneuert wurde (Prozess abgestürzt oder beendet). Ordner ohne
+// Lebenszeichen und alle jüngeren bleiben unangetastet, so kommt sich nichts in die Quere,
+// auch nicht nach Standby oder mit einer gleichzeitig offenen Weboberfläche.
+func cleanupStaleMarked(roots ...string) int {
+	removed := 0
+	for _, root := range roots {
+		markers, _ := filepath.Glob(filepath.Join(root, "usenet-goup-*"+liveSuffix))
+		for _, m := range markers {
+			info, err := os.Stat(m)
+			if err != nil || time.Since(info.ModTime()) < staleForCLI {
+				continue
+			}
+			removeWorkDir(strings.TrimSuffix(m, liveSuffix))
+			removed++
+		}
+	}
+	return removed
+}
+
+const staleForCLI = 24 * time.Hour
+
 // cleanupOnStart entfernt Arbeitsordner, die ein abgestürzter, abgeschossener oder beim
 // Herunterfahren beendeter Lauf hinterlassen hat. Läuft nur, wenn diese Instanz den Port
 // bekommen hat, also sicher keine andere GoUp-Instanz gerade damit arbeitet.

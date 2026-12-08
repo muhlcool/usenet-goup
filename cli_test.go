@@ -263,3 +263,43 @@ func TestSafeTermStripsEscapes(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// Tippfehler bei --out/--nfo: Abbruch vor dem Upload, nicht hinterher.
+func TestCLIOutAndNfoTyposStopEarly(t *testing.T) {
+	e := newTestEnv(t)
+	saveTestConfig(t, e)
+	if code, _, _ := runCLIEnv(e, "", "--out", filepath.Join(e.dir, "gibtsnicht"), e.src); code != exitInput || e.uploads.Load() != 0 {
+		t.Fatalf("--out: %d, uploads %d", code, e.uploads.Load())
+	}
+	if code, _, _ := runCLIEnv(e, "", "--nfo", filepath.Join(e.dir, "x.nfo"), e.src); code != exitInput || e.uploads.Load() != 0 {
+		t.Fatalf("--nfo: %d", code)
+	}
+}
+
+func TestCLICleansOnlyLongDeadJobs(t *testing.T) {
+	root := t.TempDir()
+	dead := filepath.Join(root, "usenet-goup-dead")
+	recent := filepath.Join(root, "usenet-goup-recent")
+	unmarked := filepath.Join(root, "usenet-goup-unmarked")
+	for _, d := range []string{dead, recent, unmarked} {
+		_ = os.Mkdir(d, 0o700)
+	}
+	_ = os.WriteFile(dead+liveSuffix, nil, 0o600)
+	_ = os.WriteFile(recent+liveSuffix, nil, 0o600)
+	old := time.Now().Add(-25 * time.Hour)
+	_ = os.Chtimes(dead+liveSuffix, old, old)
+	recentTime := time.Now().Add(-3 * time.Hour) // z. B. Rechner im Standby
+	_ = os.Chtimes(recent+liveSuffix, recentTime, recentTime)
+
+	if n := cleanupStaleMarked(root); n != 1 {
+		t.Fatalf("erwartet 1 entfernt, got %d", n)
+	}
+	if _, err := os.Stat(dead); err == nil {
+		t.Fatal("toter Job blieb liegen")
+	}
+	for _, d := range []string{recent, unmarked} {
+		if _, err := os.Stat(d); err != nil {
+			t.Fatalf("%s durfte nicht entfernt werden", d)
+		}
+	}
+}

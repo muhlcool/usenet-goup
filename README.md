@@ -1,10 +1,10 @@
-# Usenet GoUp (v1.40.0)
+# Usenet GoUp (v1.40.1)
 
 High-Speed Cross-Platform Usenet Uploader in Go (Windows, Linux, macOS).
 
-<img width="800" alt="Usenet GoUp v1.40.0" src="docs/screenshot.png" />
+<img width="800" alt="Usenet GoUp v1.40.1" src="docs/screenshot.png" />
 
-## Features (v1.40.0)
+## Features (v1.40.1)
 - **Command Line (CLI):** Upload a file or folder with one command, using the same settings as the web interface (see [Command Line](#command-line)). On Windows there is a separate `-cli.exe`; on Linux/macOS the same program starts the CLI as soon as you pass parameters.
 - **Two Modes: "Pack and upload" or "Upload only (1:1)":** Upload only sends a single file (any extension) or all files directly inside a folder unchanged, without packing or splitting and without copying them. System files (`Thumbs.db`, `desktop.ini`, `.DS_Store`) and symbolic links are skipped; folders with subfolders are rejected with a clear message because an NZB has no folder structure.
 - **PAR2:** Always created when packing. In upload-only mode a "Create PAR2 recovery files" switch makes it optional; PAR2 is then written to the work folder, never into your source folder. With PAR2, filenames can be obfuscated (originals stay untouched on disk, PAR2 restores the names on download); without PAR2 only the subject headers are obfuscated.
@@ -59,17 +59,17 @@ Toolchain: builds require Go 1.27.4 or newer (`toolchain` in `go.mod`, includes 
 
 ## Build (Windows - Windowless Including App Icon)
 ```powershell
-go build -trimpath -ldflags="-s -w -H=windowsgui -X main.version=v1.40.0" -o usenet-goup.exe .
+go build -trimpath -ldflags="-s -w -H=windowsgui -X main.version=v1.40.1" -o usenet-goup.exe .
 ```
 
 ## Build (Windows - Command Line)
 ```powershell
-go build -trimpath -ldflags="-s -w -X main.cliOnly=1 -X main.version=v1.40.0" -o usenet-goup-cli.exe .
+go build -trimpath -ldflags="-s -w -X main.cliOnly=1 -X main.version=v1.40.1" -o usenet-goup-cli.exe .
 ```
 
 ## Build (Linux / macOS)
 ```bash
-go build -trimpath -ldflags="-s -w -X main.version=v1.40.0" -o usenet-goup .
+go build -trimpath -ldflags="-s -w -X main.version=v1.40.1" -o usenet-goup .
 ```
 
 ## Command Line
@@ -101,9 +101,9 @@ usenet-goup --help | --version
 Examples:
 ```powershell
 # Windows (PowerShell)
-.\Usenet_GoUp-v1.40.0-windows-x86_64-cli.exe --config
-.\Usenet_GoUp-v1.40.0-windows-x86_64-cli.exe "D:\Uploads\My.Movie.2024"
-.\Usenet_GoUp-v1.40.0-windows-x86_64-cli.exe --direct --ask-password "D:\Uploads\Archive"
+.\Usenet_GoUp-v1.40.1-windows-x86_64-cli.exe --config
+.\Usenet_GoUp-v1.40.1-windows-x86_64-cli.exe "D:\Uploads\My.Movie.2024"
+.\Usenet_GoUp-v1.40.1-windows-x86_64-cli.exe --direct --ask-password "D:\Uploads\Archive"
 ```
 ```bash
 # Linux / macOS
@@ -128,6 +128,12 @@ Progress is shown as one updating line in a terminal and as a plain line every 1
 | 9 | Upload failed after all retries |
 | 10 | NZB or posting template could not be written |
 | 130 | Cancelled with Ctrl+C |
+
+Running on a server or Raspberry Pi via SSH: start the upload with `nohup` (or inside `screen`/`tmux`) so it keeps running after you log out, e.g.
+```bash
+nohup ./usenet-goup "/data/My Movie 2024" > /mnt/nas/upload.log 2>&1 &
+```
+Without `nohup`, logging out cancels the job cleanly (like Ctrl+C). `--out` and `--nfo` are checked before anything is packed or uploaded. Work folders of runs that were killed hard are removed by the next CLI call after one day (or at the next start of the web interface).
 
 If the Windows `-cli.exe` is started by double-click, it shows the help and waits for Enter instead of closing at once.
 
