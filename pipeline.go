@@ -461,14 +461,51 @@ func (a *app) resolveMetadata(req PipelineRequest, normSrc, origTitle, nfoConten
 	switch {
 	case isMinimal:
 	case req.OnlineMetadata:
-		a.broker.Log("Online-Metadaten: frage TMDB / TVMaze / DuckDuckGo nach Cover, Beschreibung und IMDb-ID.")
+		a.broker.Log("Online-Metadaten: frage TMDB / TVMaze / DuckDuckGo nach Cover, Beschreibung und IMDb-ID, Cover über UYL.")
 		meta := a.fetchMeta(&http.Client{Timeout: 25 * time.Second}, origTitle, nfoContent, "", req.Language, a.broker.Log)
 		imdbID, synopsis, metaCover = meta.IMDbID, meta.Synopsis, meta.CoverURL
 	default:
 		// Ohne Zustimmung keine Anfrage an Dritte: IMDb-ID nur aus NFO oder Release-Namen.
 		imdbID = media.LocalIMDbID(origTitle, nfoContent)
 	}
-	// Ohne Online-Cover wird nur ein Bild im Quellordner gemeldet (kein Upload).
+	// Ein Haken für alles: Mit der Online-Suche kommt das Cover über den Bildhoster in die Vorlage.
+	if !isMinimal && req.OnlineMetadata {
+		if link, ok := a.coverToUYL(normSrc, metaCover); ok {
+			return imdbID, synopsis, link, link
+		}
+	}
+	// Ohne Bildhoster: Online-Cover direkt, ein Bild im Quellordner wird nur gemeldet.
 	coverURL, coverPreview = media.ResolveCoverForTemplate(normSrc, metaCover, a.broker.Log)
 	return imdbID, synopsis, coverURL, coverPreview
+}
+
+// coverToUYL lädt das Cover zum Bildhoster UYL (800x600). Reihenfolge:
+// 1. cover/poster/folder/front (.jpg/.png/.gif) im Quellordner,
+// 2. das Poster der Online-Suche,
+// 3. das einzige Bild im Quellordner, egal wie es heißt (bei mehreren wird nicht geraten).
+// Fehler brechen nie den Job ab: dann gilt das bisherige Verhalten (Direktlink bzw. Hinweis).
+func (a *app) coverToUYL(normSrc, metaCover string) (string, bool) {
+	src, label := media.FindNamedLocalCover(normSrc), ""
+	switch {
+	case src != "":
+		label = filepath.Base(sysproc.DisplayPath(src))
+	case strings.HasPrefix(metaCover, "https://"):
+		src, label = metaCover, metaCover
+	default:
+		if src = media.FindSoleLocalImage(normSrc); src != "" {
+			label = filepath.Base(sysproc.DisplayPath(src))
+		}
+	}
+	if src == "" {
+		a.broker.Log("Kein Cover für den Bildhoster gefunden (kein cover.jpg o. ä. im Ordner, nichts aus der Online-Suche).")
+		return "", false
+	}
+	a.broker.Log(fmt.Sprintf("Lade Cover zu UYL hoch (800x600): %s", label))
+	link, err := a.hostCover(&http.Client{Timeout: 60 * time.Second}, src)
+	if err != nil {
+		a.broker.Log(fmt.Sprintf("WARNUNG: Cover-Upload zu UYL fehlgeschlagen (%v). Die NZB ist davon nicht betroffen.", err))
+		return "", false
+	}
+	a.broker.Log(fmt.Sprintf("Cover bei UYL: %s", link))
+	return link, true
 }

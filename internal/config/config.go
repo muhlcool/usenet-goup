@@ -35,7 +35,8 @@ type JobSettings struct {
 	NoPostingTemplate bool `json:"noPostingTemplate"`
 
 	// OnlineMetadata: Cover, Beschreibung und IMDb-ID bei TMDB, TVMaze und DuckDuckGo
-	// nachschlagen. Standard aus: ohne Zustimmung verlässt nichts außer dem Upload den Rechner.
+	// nachschlagen und das Cover zum Bildhoster UYL hochladen (Boards sperren Direktlinks).
+	// Standard aus: ohne Zustimmung verlässt nichts außer dem Upload den Rechner.
 	OnlineMetadata bool `json:"onlineMetadata"`
 
 	Language     string `json:"language"`

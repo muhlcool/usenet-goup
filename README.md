@@ -1,10 +1,10 @@
-# Usenet GoUp (v1.40.1)
+# Usenet GoUp (v1.41.0)
 
 High-Speed Cross-Platform Usenet Uploader in Go (Windows, Linux, macOS).
 
-<img width="800" alt="Usenet GoUp v1.40.1" src="docs/screenshot.png" />
+<img width="800" alt="Usenet GoUp v1.41.0" src="docs/screenshot.png" />
 
-## Features (v1.40.1)
+## Features (v1.41.0)
 - **Command Line (CLI):** Upload a file or folder with one command, using the same settings as the web interface (see [Command Line](#command-line)). On Windows there is a separate `-cli.exe`; on Linux/macOS the same program starts the CLI as soon as you pass parameters.
 - **Two Modes: "Pack and upload" or "Upload only (1:1)":** Upload only sends a single file (any extension) or all files directly inside a folder unchanged, without packing or splitting and without copying them. System files (`Thumbs.db`, `desktop.ini`, `.DS_Store`) and symbolic links are skipped; folders with subfolders are rejected with a clear message because an NZB has no folder structure.
 - **PAR2:** Always created when packing. In upload-only mode a "Create PAR2 recovery files" switch makes it optional; PAR2 is then written to the work folder, never into your source folder. With PAR2, filenames can be obfuscated (originals stay untouched on disk, PAR2 restores the names on download); without PAR2 only the subject headers are obfuscated.
@@ -20,7 +20,7 @@ High-Speed Cross-Platform Usenet Uploader in Go (Windows, Linux, macOS).
 - **Live Telemetry:** Real-time progress for archiving (RAR5 / 7-Zip / Native Go splitting), PAR2 (ParPar / par2), and NNTP upload.
 - **MediaInfo Detection:** Automatically finds the largest media file (`.mkv`, `.mp4`, `.avi`, `.m2ts`, etc.) and reads container metadata natively in Go (MKV, MP4/MOV, AVI) with bounded `mediainfo` / `ffprobe` CLI fallbacks.
 - **No Contact with Third Parties by Default:** Apart from the news server, GoUp sends nothing anywhere. There is no telemetry, no update check and no usage statistics. An IMDb ID is taken only from the NFO or the release name.
-- **Optional Online Metadata (off by default):** The "Search cover & description online" switch (movies/series template) looks up poster, description and a missing IMDb ID at TMDB (built-in public key), TVMaze and, as a last resort, a DuckDuckGo web search, and inserts them into the posting template. There is no external image upload: a local cover (`cover.jpg`, `poster.jpg`, `folder.jpg`) is only reported in the log and can be uploaded manually if desired.
+- **Optional Online Metadata incl. Cover via Image Host (one switch, off by default):** "Search cover & description online, cover via image host UYL" (movies/series template) looks up poster, description and a missing IMDb ID at TMDB (built-in public key), TVMaze and, as a last resort, a DuckDuckGo web search. Because many boards block direct links to TMDB & Co. ("Please use image hosts"), the cover is then uploaded as a guest (no account, no key) to [beta.uyl.me](https://beta.uyl.me/lab/), resized to 800x600, and that link goes into the template. Cover source: 1. `cover` / `poster` / `folder` / `front` (.jpg, .png, .gif) in the source folder, 2. otherwise the poster found online (UYL fetches it itself), 3. otherwise the only image in the source folder, whatever its name (with several images GoUp does not guess). If UYL fails, the NZB is not affected and the template gets the direct link. GoUp never tries to solve a security code (captcha). Without the switch a local cover is only reported in the log.
 - **Device & Resource Protection:** Only regular files and folders are accepted as source or output; device paths (`/dev/...`, `\\.\PhysicalDrive0`), pipes and system folders (`/proc`, `/sys`) are rejected. NFO files are read with a 2 MB limit. The archive password is shown in the web interface only, never written to the console log (the command line shows it once in the final summary, as it is also written into the NZB).
 - **Local API Security & Hardening:** Loopback-only binding (`127.0.0.1` / `[::1]`), strict `Host` / `Origin` / `Sec-Fetch-Site` CSRF and DNS-rebinding protection, bounded JSON request bodies (`413` on oversized payloads), and AES-encrypted stored secrets.
 - **Special Character, Unicode & Long-Path Protection:** Windows Extended-Length (`\\?\\`), XML control character sanitization, and CP437/UTF-8 NFO decoding.
@@ -59,17 +59,17 @@ Toolchain: builds require Go 1.27.4 or newer (`toolchain` in `go.mod`, includes 
 
 ## Build (Windows - Windowless Including App Icon)
 ```powershell
-go build -trimpath -ldflags="-s -w -H=windowsgui -X main.version=v1.40.1" -o usenet-goup.exe .
+go build -trimpath -ldflags="-s -w -H=windowsgui -X main.version=v1.41.0" -o usenet-goup.exe .
 ```
 
 ## Build (Windows - Command Line)
 ```powershell
-go build -trimpath -ldflags="-s -w -X main.cliOnly=1 -X main.version=v1.40.1" -o usenet-goup-cli.exe .
+go build -trimpath -ldflags="-s -w -X main.cliOnly=1 -X main.version=v1.41.0" -o usenet-goup-cli.exe .
 ```
 
 ## Build (Linux / macOS)
 ```bash
-go build -trimpath -ldflags="-s -w -X main.version=v1.40.1" -o usenet-goup .
+go build -trimpath -ldflags="-s -w -X main.version=v1.41.0" -o usenet-goup .
 ```
 
 ## Command Line
@@ -101,9 +101,9 @@ usenet-goup --help | --version
 Examples:
 ```powershell
 # Windows (PowerShell)
-.\Usenet_GoUp-v1.40.1-windows-x86_64-cli.exe --config
-.\Usenet_GoUp-v1.40.1-windows-x86_64-cli.exe "D:\Uploads\My.Movie.2024"
-.\Usenet_GoUp-v1.40.1-windows-x86_64-cli.exe --direct --ask-password "D:\Uploads\Archive"
+.\Usenet_GoUp-v1.41.0-windows-x86_64-cli.exe --config
+.\Usenet_GoUp-v1.41.0-windows-x86_64-cli.exe "D:\Uploads\My.Movie.2024"
+.\Usenet_GoUp-v1.41.0-windows-x86_64-cli.exe --direct --ask-password "D:\Uploads\Archive"
 ```
 ```bash
 # Linux / macOS
@@ -183,7 +183,7 @@ If the AppImage does not start because FUSE is missing, run it with `--appimage-
 - No telemetry, tracking, or update servers are contacted.
 - External network connections occur exclusively for:
   1. the configured NNTP server (upload),
-  2. only if you switch on "Search cover & description online" (off by default): metadata lookups (TMDB, TVMaze, DuckDuckGo) for cover URL, description and IMDb ID, `movies_series` template only (no image upload).
+  2. only if you switch on "Search cover & description online, cover via image host UYL" (off by default, `movies_series` template only): metadata lookups (TMDB, TVMaze, DuckDuckGo) for cover, description and IMDb ID, plus one upload of the cover (local cover file or poster address) to `beta.uyl.me`. No file or release names are sent to the image host: a local cover is sent as `cover.jpg`.
 - Local settings and keys (`config.json`, `secret.key`) as well as logs (`crash-freeze.log`) are created locally at runtime in the application or user directory and are not part of this source archive.
 
 ## Security

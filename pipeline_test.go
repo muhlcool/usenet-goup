@@ -60,6 +60,10 @@ func newTestEnv(t *testing.T) *testEnv {
 		env.verified.Add(1)
 		return nntp.VerifyResult{Checked: len(ids)}, nil
 	}
+	// Kein Test spricht den echten Bildhoster an (Fehler = bisheriges Verhalten mit Direktlink).
+	a.hostCover = func(*http.Client, string) (string, error) {
+		return "", errors.New("kein Bildhoster im Test")
+	}
 	env.h = a.routes(fstest.MapFS{"index.html": {Data: []byte("ok")}})
 	_ = os.MkdirAll(filepath.Join(dir, "out"), 0o700)
 	env.src = filepath.Join(dir, "Der.Film.2024.mkv")
@@ -570,5 +574,66 @@ func TestUploadResumeKeptAfterFailure(t *testing.T) {
 	}
 	if seen[2] == seen[0] {
 		t.Fatal("nach Erfolg darf kein alter Stand weiterleben")
+	}
+}
+
+// Bildhoster UYL: nur mit dem Haken der Online-Suche; cover.jpg im Ordner hat Vorrang vor dem Online-Poster;
+// ein Fehler beim Hoster lässt den Job laufen und fällt auf das bisherige Verhalten zurück.
+func TestCoverHostUYL(t *testing.T) {
+	e := newTestEnv(t)
+	e.a.fetchMeta = func(client *http.Client, releaseName, nfoContent, tmdbKey, lang string, logFn func(string)) media.MediaMeta {
+		return media.MediaMeta{CoverURL: "https://image.tmdb.org/t/p/w500/poster.jpg"}
+	}
+	var sent []string
+	fail := false
+	e.a.hostCover = func(_ *http.Client, src string) (string, error) {
+		sent = append(sent, src)
+		if fail {
+			return "", errors.New("UYL nicht erreichbar: test")
+		}
+		return "https://beta.uyl.me/lab/img.php?image=1_poster.jpg", nil
+	}
+	run := func(online bool) string {
+		t.Helper()
+		payload := e.runReq(false, "news.example")
+		payload["templateType"] = "movies_series"
+		payload["onlineMetadata"] = online
+		rec, out := e.post("/api/run", payload)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("run: %d %v", rec.Code, out)
+		}
+		tpl, _ := out["postingTemplate"].(string)
+		return tpl
+	}
+
+	if tpl := run(false); len(sent) != 0 || strings.Contains(tpl, "[IMG]") {
+		t.Fatalf("ohne Haken: Hoster angesprochen oder Cover in der Vorlage: %v\n%s", sent, tpl)
+	}
+	if tpl := run(true); len(sent) != 1 || sent[0] != "https://image.tmdb.org/t/p/w500/poster.jpg" ||
+		!strings.Contains(tpl, "[IMG]https://beta.uyl.me/lab/img.php?image=1_poster.jpg[/IMG]") {
+		t.Fatalf("Online-Poster nicht über UYL: %v\n%s", sent, tpl)
+	}
+	cover := filepath.Join(e.dir, "cover.jpg")
+	_ = os.WriteFile(cover, []byte("\xff\xd8\xff\xe0"), 0o600)
+	if run(true); len(sent) != 2 || sent[1] != cover {
+		t.Fatalf("cover.jpg im Ordner muss Vorrang haben: %v", sent)
+	}
+	// Ohne benanntes Cover und ohne Online-Poster: das einzige Bild im Ordner, egal welcher Name.
+	_ = os.Remove(cover)
+	e.a.fetchMeta = func(client *http.Client, releaseName, nfoContent, tmdbKey, lang string, logFn func(string)) media.MediaMeta {
+		return media.MediaMeta{}
+	}
+	sole := filepath.Join(e.dir, "Mein Bild.png")
+	_ = os.WriteFile(sole, []byte("\x89PNG"), 0o600)
+	if run(true); len(sent) != 3 || sent[2] != sole {
+		t.Fatalf("einziges Bild im Ordner nicht genommen: %v", sent)
+	}
+	_ = os.Remove(sole)
+	e.a.fetchMeta = func(client *http.Client, releaseName, nfoContent, tmdbKey, lang string, logFn func(string)) media.MediaMeta {
+		return media.MediaMeta{CoverURL: "https://image.tmdb.org/t/p/w500/poster.jpg"}
+	}
+	fail = true
+	if tpl := run(true); !strings.Contains(tpl, "[IMG]https://image.tmdb.org/t/p/w500/poster.jpg[/IMG]") || e.uploads.Load() != 5 {
+		t.Fatalf("Fehler beim Hoster muss auf den Direktlink zurückfallen: %s", tpl)
 	}
 }

@@ -773,8 +773,8 @@ func (c *cli) askAll(cfg *config.AppConfig) error {
 			return err
 		}
 		if cfg.TemplateType == "movies_series" {
-			if cfg.OnlineMetadata, err = c.askBool("Cover & Beschreibung online suchen (TMDB, TVMaze, DuckDuckGo)",
-				"Search cover & description online (TMDB, TVMaze, DuckDuckGo)", cfg.OnlineMetadata); err != nil {
+			if cfg.OnlineMetadata, err = c.askBool("Cover & Beschreibung online suchen, Cover über Bildhoster UYL (TMDB, TVMaze, DuckDuckGo, UYL)",
+				"Search cover & description online, cover via image host UYL (TMDB, TVMaze, DuckDuckGo, UYL)", cfg.OnlineMetadata); err != nil {
 				return err
 			}
 		}
@@ -885,7 +885,7 @@ func (c *cli) printSummary(cfg config.AppConfig) {
 		{"Zufälliges Passwort", "Random password", yn(cfg.AutoPassword)},
 		{"Verschleiern", "Obfuscate", yn(cfg.Obfuscate)},
 		{"Posting-Vorlage", "Posting template", yn(!cfg.NoPostingTemplate) + " (" + cfg.TemplateType + ")"},
-		{"Online-Metadaten", "Online metadata", yn(cfg.OnlineMetadata)},
+		{"Online-Infos + Cover (UYL)", "Online info + cover (UYL)", yn(cfg.OnlineMetadata)},
 		{"Ausgabeordner", "Output folder", outDir},
 	}
 	for _, r := range rows {

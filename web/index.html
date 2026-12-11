@@ -107,7 +107,7 @@
                     <rect x="17" y="35" width="6.5" height="15" rx="2" fill="#10b981"/>
                     <rect x="40.5" y="35" width="6.5" height="15" rx="2" fill="#10b981"/>
                 </svg>
-                <h1>Usenet GoUp <span class="badge" id="appVersion">v1.40.1</span></h1>
+                <h1>Usenet GoUp <span class="badge" id="appVersion">v1.41.0</span></h1>
             </div>
             <div style="display:flex; align-items:center; gap:0.65rem;">
                 <select id="appLang" class="autosave" onchange="applyLanguage(this.value)" title="Sprache für Oberfläche, Log und Vorlage" style="width:auto; padding:0.42rem 0.65rem; font-size:0.82rem; border-radius:0.5rem; background:#0f172a; color:#f8fafc; border:1px solid #334155; cursor:pointer;">
@@ -288,8 +288,8 @@
                     <span id="autoMetaHint" style="font-size:0.76rem; color:var(--muted);"></span>
                 </div>
                 <div class="checkbox-row" id="onlineMetaRow" style="margin:0;">
-                    <input type="checkbox" id="onlineMetadata" class="autosave">
-                    <label for="onlineMetadata" style="margin:0; color: var(--text); font-size:0.8rem;">Cover &amp; Beschreibung online suchen (TMDB, TVMaze, DuckDuckGo)</label>
+                    <input type="checkbox" id="onlineMetadata" class="autosave" title="Sucht Cover, Beschreibung und IMDb-ID bei TMDB, TVMaze und DuckDuckGo und lädt das Cover (oder cover.jpg aus dem Ordner) zu beta.uyl.me hoch (800x600), da Boards Direktlinks sperren">
+                    <label for="onlineMetadata" style="margin:0; color: var(--text); font-size:0.8rem;">Cover &amp; Beschreibung online suchen, Cover über Bildhoster UYL (TMDB, TVMaze, DuckDuckGo, UYL)</label>
                 </div>
             </div>
 
@@ -970,7 +970,7 @@
                 poster: ['From / Poster Header', 'From / Poster Header'],
                 randomizePoster: ['Generate random From header per upload', 'Zufälligen From-Header pro Upload generieren'],
                 verifyUpload: ['Check after upload that all parts arrived', 'Nach dem Upload prüfen, ob alle Teile angekommen sind'],
-                onlineMetadata: ['Search cover & description online (TMDB, TVMaze, DuckDuckGo)', 'Cover & Beschreibung online suchen (TMDB, TVMaze, DuckDuckGo)'],
+                onlineMetadata: ['Search cover & description online, cover via image host UYL (TMDB, TVMaze, DuckDuckGo, UYL)', 'Cover & Beschreibung online suchen, Cover über Bildhoster UYL (TMDB, TVMaze, DuckDuckGo, UYL)'],
                 createTemplate: ['Create posting template (.txt)', 'Posting-Vorlage (.txt) erstellen'],
                 existingPassword: ['Existing archive password (optional)', 'Vorhandenes Archiv-Passwort (optional)'],
                 sourcePath: ['Source Path (Single file or folder)', 'Quellpfad (Einzeldatei oder Ordner)'],
@@ -1035,6 +1035,7 @@
                 btnBrowseNzbDir: ['Choose output folder for NZB & TXT', 'Zielordner für NZB & TXT wählen'],
                 clearCacheBtn: ['Delete the cached dry-run package and pack again on the next upload', 'Gecachtes Dry-Run-Paket löschen und beim nächsten Upload neu verpacken'],
                 cancelBtn: ['Cancel the running job (packer, PAR2 and upload are stopped)', 'Laufenden Job abbrechen (Packer/PAR2/Upload werden beendet)'],
+                onlineMetadata: ['Looks up cover, description and IMDb ID at TMDB, TVMaze and DuckDuckGo and uploads the cover (or cover.jpg from the folder) to beta.uyl.me (800x600), because boards block direct links', 'Sucht Cover, Beschreibung und IMDb-ID bei TMDB, TVMaze und DuckDuckGo und lädt das Cover (oder cover.jpg aus dem Ordner) zu beta.uyl.me hoch (800x600), da Boards Direktlinks sperren'],
             };
             for (const [id, pair] of Object.entries(tips)) {
                 const el = document.getElementById(id);

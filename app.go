@@ -40,6 +40,7 @@ type app struct {
 	// Austauschbar für Tests.
 	upload    func(ctx context.Context, cfg nntp.ServerConfig, files []string, names []string, obfuscate bool, headerLen int, logFn func(string), progressFn func(sysproc.ProgressStats), heartbeatFn func(), resume *nntp.UploadResume) (*nntp.UploadResult, error)
 	fetchMeta func(client *http.Client, releaseName, nfoContent, tmdbKey, lang string, logFn func(string)) media.MediaMeta
+	hostCover func(client *http.Client, source string) (string, error)
 	verify    func(ctx context.Context, cfg nntp.ServerConfig, ids []string, recheckAfter time.Duration, logFn func(string)) (nntp.VerifyResult, error)
 	exit      func(code int)
 }
@@ -56,6 +57,7 @@ func newApp(appDir, legacyDir string) *app {
 		configPath: filepath.Join(appDir, "config.json"),
 		upload:     nntp.UploadFilesResumable,
 		fetchMeta:  media.FetchReleaseMediaMeta,
+		hostCover:  media.UploadCoverToUYL,
 		verify:     nntp.VerifyArticles,
 		exit:       os.Exit,
 	}
